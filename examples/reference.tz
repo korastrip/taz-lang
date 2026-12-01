@@ -1,0 +1,17 @@
+@imp "tz/io"
+
+fn carre(x: int) {
+  x * x
+}
+
+fn main() {
+  total = 0
+  for (i in 1...10) {
+    total += carre(i)
+  }
+  if (total > 100) {
+    io.print("gros total : {total}")
+  } else {
+    io.print("petit total")
+  }
+}
