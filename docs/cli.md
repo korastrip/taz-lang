@@ -198,6 +198,59 @@ the usage line of the (sub)command being parsed, and exits with status 2.
 | `unknown command "ad" (did you mean "add"?)` | first positional of a command with subcommands |
 | `missing command` | a command with subcommands was given none |
 
+## Machine-readable output and exit codes
+
+A `--json` flag is an ordinary bool flag; `json.print(value)` prints a JSON
+value indented on stdout:
+
+```
+app.bool("json", "", "Print JSON instead of text")
+m = app.run()
+if (m.bool("json")) {
+  json.print(json.frommap(stats))
+} else {
+  io.print(term.table(["NAME", "COUNT"], rows))
+}
+```
+
+Exit codes of a Taz command-line tool:
+
+| Code | When |
+|---|---|
+| 0 | success (`main` returned, or `main() -> int` returned 0) |
+| 1 | `main() -> void!` returned an error (printed as `error: <message>`) |
+| 2 | usage error: `run()` could not parse the arguments, or `fail(msg)` |
+| 101 | panic (a bug: overflow, index out of bounds, `unwrap` of none...) |
+| 130 | by convention after Ctrl-C (`os.catchinterrupt()`, then `os.exit(130)`) |
+
+`main() -> int` returns its own code (truncated to 0..255).
+
+## Publishing a tool
+
+`taz build tool.tz -o tool` gives a native binary of a few dozen kilobytes
+that only needs the C library (plus libcurl or SQLite if you use tz/http or
+tz/sqlite). On Linux, `taz build --static` links everything in, so the binary
+runs on any distribution. `taz build` compiles for the machine it runs on:
+build each platform on that platform. The reusable GitHub workflow
+`.github/workflows/release-cli.yml` of the Taz repository does it for macOS
+(arm64, x86-64), Linux (x86-64, arm64, static) and Windows (x86-64), and
+attaches the binaries to a GitHub release when you push a tag:
+
+```yaml
+# .github/workflows/release.yml in your tool's repository
+on:
+  push:
+    tags: ["v*"]
+jobs:
+  release:
+    uses: korastrip/taz-lang/.github/workflows/release-cli.yml@main
+    with:
+      entry: mytool.tz
+      name: mytool
+    permissions:
+      contents: write
+```
+
 ## Example: a small git-like tool
 
 ```

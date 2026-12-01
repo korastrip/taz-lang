@@ -1,0 +1,102 @@
+# Reusable workflow: builds a Taz command-line tool for macOS, Linux and
+# Windows, uploads the binaries as artifacts, and attaches them to a GitHub
+# release when the calling workflow runs for a tag.
+#
+#   jobs:
+#     release:
+#       uses: korastrip/taz-lang/.github/workflows/release-cli.yml@main
+#       with:
+#         entry: mytool.tz
+#         name: mytool
+#       permissions:
+#         contents: write
+name: release-cli
+
+on:
+  workflow_call:
+    inputs:
+      entry:
+        description: "Path of the tool's main .tz file in the calling repository"
+        required: true
+        type: string
+      name:
+        description: "Name of the binary"
+        required: true
+        type: string
+      taz-ref:
+        description: "Branch, tag or commit of korastrip/taz-lang to build the compiler from"
+        required: false
+        type: string
+        default: main
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, target: macos-arm64 }
+          - { os: macos-15-intel, target: macos-x86_64 }
+          - { os: ubuntu-24.04, target: linux-x86_64, static: "--static" }
+          - { os: ubuntu-24.04-arm, target: linux-arm64, static: "--static" }
+          - { os: windows-2022, target: windows-x86_64, exe: ".exe" }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: korastrip/taz-lang
+          ref: ${{ inputs.taz-ref }}
+          path: .taz
+
+      - name: Build taz
+        if: runner.os != 'Windows'
+        run: make -C .taz && echo "$GITHUB_WORKSPACE/.taz/build" >> "$GITHUB_PATH"
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+
+      - name: Build taz (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          cd .taz && build.bat
+          echo %GITHUB_WORKSPACE%\.taz\build>> %GITHUB_PATH%
+
+      - name: Build ${{ inputs.name }}
+        shell: bash
+        env:
+          TAZ_CC: ${{ runner.os == 'Windows' && 'cl' || '' }}
+        run: |
+          if [ "$RUNNER_OS" = Windows ] && [ -f /usr/bin/link ]; then mv /usr/bin/link /usr/bin/link.gnu; fi
+          mkdir -p dist
+          out="dist/${{ inputs.name }}-${{ matrix.target }}${{ matrix.exe }}"
+          taz build "${{ inputs.entry }}" -o "$out" ${{ matrix.static }}
+          "./$out" --help | head -n 5
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.name }}-${{ matrix.target }}
+          path: dist/*
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la dist
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --generate-notes ||
+            gh release upload "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --clobber

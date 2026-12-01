@@ -1,6 +1,7 @@
 // tz/json: JSON values, parsing and serialization. Objects keep their keys in
 // order (a repeated key keeps its first position and its last value).
 
+@imp "tz/io"
 @imp "tz/string"
 
 pub enum Json {
@@ -577,6 +578,16 @@ pub fn pretty(j: Json) -> str {
   out: [str] = []
   emit(j, out, "  ", "")
   string.join(out, "")
+}
+
+// Prints j, indented, on stdout (for a --json mode of a command-line tool).
+pub fn print(j: Json) {
+  io.print(pretty(j))
+}
+
+// Prints j, indented, on stderr.
+pub fn eprint(j: Json) {
+  io.eprint(pretty(j))
 }
 
 fn emit(j: Json, out: [str], unit: str, cur: str) -> void {

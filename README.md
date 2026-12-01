@@ -53,7 +53,7 @@ UBSan, `make fuzz` throws random sources at the parser and checker.
 |---|---|
 | `taz run file.tz [args]` | compile if the source changed, then run |
 | `taz file.tz [args]` | same; lets a script start with `#!/usr/bin/env taz` |
-| `taz build file.tz -o app` | optimized binary (`-O2`); `--chaos` keeps fault injection |
+| `taz build file.tz -o app` | optimized binary (`-O2`); `--chaos` keeps fault injection, `--static` links everything in (Linux) |
 | `taz emit file.tz -o dir/` | write the generated C plus the runtime files it needs |
 | `taz check file.tz` | parse and type-check only |
 | `taz bind header.h [-o out.tz]` | write Taz declarations for a C header |

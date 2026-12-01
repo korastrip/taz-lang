@@ -1,0 +1,14 @@
+# Runs the reusable release workflow on examples/cli_todo.tz (builds only;
+# no release, since it is not started from a tag). Start it by hand from the
+# Actions tab, or with: gh workflow run example-release.yml
+name: example-release
+
+on:
+  workflow_dispatch:
+
+jobs:
+  todo:
+    uses: ./.github/workflows/release-cli.yml
+    with:
+      entry: examples/cli_todo.tz
+      name: todo

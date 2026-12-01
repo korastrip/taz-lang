@@ -144,6 +144,8 @@ static uint64_t hash_headers(Emitted *em) {
    compiler each file becomes a cached object (key: its text, every header,
    the compiler and the flags), so the runtime and stdlib C files are compiled
    once and a cold `taz run` only compiles the generated modules. */
+static bool link_static = false; /* taz build --static */
+
 static bool cc_build(const char *cc, const char *dir, Emitted *em, const char *exe, bool optimize, bool chaos) {
     Vec argv;
     int i;
@@ -242,6 +244,9 @@ static bool cc_build(const char *cc, const char *dir, Emitted *em, const char *e
         }
         vec_push(&argv, "-o");
         vec_push(&argv, (void *)exe);
+        if (link_static) {
+            vec_push(&argv, "-static");
+        }
         for (i = 0; i < prog.libdirs.len; i++) {
             vec_push(&argv, xfmt("-L%s", (char *)prog.libdirs.items[i]));
         }
@@ -323,7 +328,7 @@ static uint64_t hash_build(Emitted *em, const char *cc, const char *flags) {
 static int usage(void) {
     fputs("usage: taz run file.tz [args...]     compile (cached) and run\n"
           "       taz file.tz [args...]         same as run (for #!/usr/bin/env taz)\n"
-          "       taz build file.tz -o app [--chaos]\n"
+          "       taz build file.tz -o app [--chaos] [--static]\n"
           "       taz emit file.tz -o dir\n"
           "       taz check file.tz\n"
           "       taz bind header.h [-o out.tz]  Taz declarations for a C header\n"
@@ -429,6 +434,8 @@ static int cmd_build(int argc, char **argv) {
             out = argv[++i];
         } else if (str_eq(argv[i], "--chaos")) {
             chaos = true;
+        } else if (str_eq(argv[i], "--static")) {
+            link_static = true;
         } else if (!src) {
             src = argv[i];
         } else {

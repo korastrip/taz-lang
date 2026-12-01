@@ -86,7 +86,7 @@ Taz est d'abord un langage pour écrire des outils en ligne de commande : ce qui
 - [x] Interaction (`tz/term`) : `confirm`, `ask`, `password` (saisie masquée, vérifiée sous pty), `select` ; fonctionnent aussi avec des réponses passées sur stdin
 - [x] Affichage : `term.table(header, rows)` (largeurs à l'écran, couleurs et UTF-8), `term.progress`, `term.spinner` (stderr, seulement sur un terminal), `term.width()`
 - [x] Signaux : `os.catchinterrupt()` + `os.interrupted()` (sigaction / SetConsoleCtrlHandler), vérifié avec un vrai SIGINT
-- [ ] Sorties : `io.printjson`, mode `--json` facile à ajouter dans `tz/cli`, codes de sortie documentés (0 ok, 1 erreur, 2 usage)
+- [x] Sorties : `json.print`/`json.eprint`, motif `--json` documenté dans `docs/cli.md`, codes de sortie documentés (0, 1, 2, 101, 130)
 - [ ] Distribution : workflow GitHub réutilisable qui compile un CLI Taz pour macOS (arm64, x86-64), Linux (x86-64, arm64) et Windows et publie une release ; `taz build --static` sous Linux ; doc « publier un CLI »
 - [ ] Exemples complets : `examples/cli_todo.tz` (fait), un client d'API (avec `tz/http`), un outil qui pilote d'autres commandes (comme easy-docker)
 
