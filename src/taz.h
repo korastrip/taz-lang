@@ -300,6 +300,7 @@ struct Local {
     bool is_param;
     bool is_self;
     int line;
+    int nreads;        /* codegen: number of reads (unused locals get a (void) cast) */
 };
 
 struct FnInst {
@@ -330,6 +331,7 @@ typedef struct {
     Vec types;         /* all named/generic types created */
     Vec links;         /* char*: -l libraries from taz.toml */
     Vec incdirs;
+    Vec libdirs;
     Vec cflags;
     bool chaos;
 } Program;
@@ -343,14 +345,20 @@ Node *parse_file(SrcFile *f);
 const char *std_lib_source(const char *name, size_t *len); /* lib/tz/<name>.tz */
 bool runtime_has_file(const char *name);
 bool load_program(const char *path);
+bool load_project_file(const char *entry_path); /* taz.toml next to the entry file */
 bool check_program(void);
+Type *resolve_c_type(Decl *d, Node *tnode); /* type of an @impc declaration (C scalars kept) */
+char *c_ident(const char *name);
 
 /* codegen: one .c and .h per module */
 typedef struct {
     char *name;
     char *text;
 } OutFile;
-void gen_program(Vec *out_files); /* OutFile* */
-Vec *gen_runtime_files_needed(void); /* char* runtime file names (.c and .h) */
+void gen_program(Vec *out_files); /* OutFile*, generated module files */
+void gen_runtime_files(Vec *names);
+
+/* taz bind: Taz declarations for a C header; outpath NULL = stdout. */
+int bind_header(const char *path, const char *outpath); /* char*: runtime/ files the program needs (.c and .h) */
 
 #endif

@@ -170,6 +170,7 @@ void buf_printf(Buf *b, const char *fmt, ...) {
 
 char *buf_cstr(Buf *b) {
     buf_reserve(b, 0);
+    b->data[b->len] = '\0';
     return b->data;
 }
 

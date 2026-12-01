@@ -1,3 +1,4 @@
-invalid_utf8.tz:3:9: error: invalid UTF-8 in source file
+invalid_utf8.tz:3:9: error: invalid UTF-8 byte 0xFF
       s = "aÿb"
             ^
+hint: Taz source files must be UTF-8

@@ -425,7 +425,14 @@ static void lex_number(Lexer *L) {
         }
         L->i++;
     }
-    if (L->i + 1 < L->n && s[L->i] == '.' && s[L->i + 1] >= '0' && s[L->i + 1] <= '9') {
+    if (L->i < L->n && s[L->i] == '.' && (L->i + 1 >= L->n || !(s[L->i + 1] == '.' || (s[L->i + 1] >= '0' && s[L->i + 1] <= '9') ||
+                                                            (s[L->i + 1] >= 'a' && s[L->i + 1] <= 'z') ||
+                                                            (s[L->i + 1] >= 'A' && s[L->i + 1] <= 'Z') || s[L->i + 1] == '_'))) {
+        /* "1." : a float literal needs digits on both sides of the dot */
+        lerr(L, start, (int)(L->i + 1 - start), xfmt("write %.*s.0", (int)(L->i - start), s + start),
+             "a float literal needs a digit after the dot");
+        L->i++;
+    } else if (L->i + 1 < L->n && s[L->i] == '.' && s[L->i + 1] >= '0' && s[L->i + 1] <= '9') {
         is_float = true;
         buf_putc(&digits, '.');
         L->i++;

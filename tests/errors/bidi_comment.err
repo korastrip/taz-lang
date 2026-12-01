@@ -1,4 +1,4 @@
-bidi_comment.tz:2:12: error: bidirectional control character U+202E is not allowed in source
+bidi_comment.tz:2:12: error: Unicode bidirectional control character U+202E is not allowed
       x = 1 // ‮ evil
                ^
-hint: this can hide code from reviewers (Trojan Source)
+hint: bidirectional controls can make code look different from what it does (Trojan Source); remove it

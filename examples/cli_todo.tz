@@ -1,0 +1,114 @@
+#!/usr/bin/env taz
+// A tiny todo manager built on tz/cli. Tasks live in a text file, one per
+// line: "x " for done tasks, "  " for open ones, then the text.
+//
+//   taz run examples/cli_todo.tz add buy milk --prio 2
+//   taz run examples/cli_todo.tz list --all
+//   taz run examples/cli_todo.tz done 1
+@imp "tz/cli"
+@imp "tz/fs"
+@imp "tz/io"
+@imp "tz/string"
+
+struct Task {
+  done: bool
+  text: str
+}
+
+fn load(path: str) -> [Task]! {
+  tasks: [Task] = []
+  if (!fs.exists(path)) {
+    return tasks
+  }
+  for (line in string.lines(try fs.read(path))) {
+    if (len(line) < 2) {
+      continue
+    }
+    tasks.push(Task{done: string.prefix(line, "x "), text: line.slice(2, len(line))})
+  }
+  tasks
+}
+
+fn save(path: str, tasks: [Task]) -> void! {
+  out = ""
+  for (t in tasks) {
+    mark = if (t.done) { "x " } else { "  " }
+    out += "{mark}{t.text}\n"
+  }
+  try fs.write(path, out)
+}
+
+fn main() -> void! {
+  app = cli.app("todo", "A tiny todo manager")
+  app.version("1.0")
+  app.str("file", "f", "todo.txt", "Todo file")
+
+  add = app.sub("add", "Add a task")
+  add.int("prio", "p", 0, "Priority, shown as !s")
+  add.rest("words", "Task text")
+  add.require("words")
+
+  list = app.sub("list", "List tasks")
+  list.bool("all", "a", "Include done tasks")
+
+  done = app.sub("done", "Mark tasks as done")
+  done.rest("ids", "Task numbers (from list)")
+  done.require("ids")
+
+  app.sub("clear", "Remove done tasks")
+
+  m = app.run()
+  path = m.str("file")
+  tasks = try load(path)
+  s = m.sub()
+  match (s.name) {
+    "add" => {
+      text = string.join(s.list("words"), " ")
+      if (s.int("prio") > 0) {
+        text = "{string.repeat("!", s.int("prio"))} {text}"
+      }
+      tasks.push(Task{done: false, text: text})
+      try save(path, tasks)
+      io.print("added #{len(tasks)}: {text}")
+    }
+    "list" => {
+      shown = 0
+      for (i, t in tasks) {
+        if (t.done && !s.bool("all")) {
+          continue
+        }
+        mark = if (t.done) { "[x]" } else { "[ ]" }
+        io.print("{i + 1}. {mark} {t.text}")
+        shown += 1
+      }
+      if (shown == 0) {
+        io.print("nothing to do")
+      }
+    }
+    "done" => {
+      for (id in s.list("ids")) {
+        match (string.parseint(id)) {
+          ok(n) => {
+            if (n < 1 || n > len(tasks)) {
+              s.fail("no task #{n}")
+            }
+            tasks[n - 1].done = true
+            io.print("done: {tasks[n - 1].text}")
+          }
+          err(e) => s.fail("invalid task number \"{id}\"")
+        }
+      }
+      try save(path, tasks)
+    }
+    _ => {
+      kept: [Task] = []
+      for (t in tasks) {
+        if (!t.done) {
+          kept.push(t)
+        }
+      }
+      try save(path, kept)
+      io.print("removed {len(tasks) - len(kept)} done task(s)")
+    }
+  }
+}

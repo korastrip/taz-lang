@@ -52,11 +52,9 @@ TAZ_CACHE_DIR=$TMP/cache
 XDG_CACHE_HOME=$TMP/cache
 export TAZ_CACHE_DIR XDG_CACHE_HOME
 
-# On Windows (Git Bash / MSYS) programs write CRLF; normalize before comparing.
+# Taz programs write "\n" on every OS (stdout is in binary mode on Windows),
+# so output is compared byte for byte everywhere (str_escapes prints a "\r").
 STRIP_CR=0
-case "$(uname -s 2>/dev/null)" in
-    MINGW*|MSYS*|CYGWIN*) STRIP_CR=1 ;;
-esac
 
 if [ -t 1 ]; then
     C_RED=$(printf '\033[31m'); C_GRN=$(printf '\033[32m')

@@ -1,3 +1,4 @@
 unterminated_string.tz:2:7: error: unterminated string literal
       s = "abc
-          ^
+          ^~~~
+hint: close it with '"' on the same line; use \n for a newline

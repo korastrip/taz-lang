@@ -1,10 +1,12 @@
-// pending: how @impc exposes C functions (auto from header vs extern fn declarations) not decided
+// A str argument is passed to C as a NUL-terminated const char *.
 @imp "tz/io"
-@impc "stdlib.h"
-
-extern fn atof(s: str) -> float
+@impc "stdlib.h" {
+  fn atof(s: str) -> c_double
+  fn atoi(s: str) -> c_int
+}
 
 fn main() {
   x = atof("2.5")
   io.print("{x * 2.0}")
+  io.print("{atoi("-42") + 1}")
 }

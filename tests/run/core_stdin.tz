@@ -4,7 +4,7 @@ fn main() {
   total = 0
   lines = 0
   while (true) {
-    match (io.input()) {
+    match (io.input("")) {
       none => break
       line => {
         lines += 1

@@ -2,6 +2,11 @@ fn f() -> int! {
   1
 }
 
-fn main() {
+fn g() -> int {
   x = try f()
+  x
+}
+
+fn main() {
+  y = g()
 }

@@ -1,9 +1,9 @@
-// pending: ptr[T] operations and @impc declaration syntax not decided
+// Raw pointers (ptr[T]) can only be used inside unsafe blocks.
 @imp "tz/io"
-@impc "stdlib.h"
-
-extern fn calloc(n: int, size: int) -> ptr[void]
-extern fn free(p: ptr[void])
+@impc "stdlib.h" {
+  fn calloc(n: c_size, size: c_size) -> ptr[void]
+  fn free(p: ptr[void])
+}
 
 fn main() {
   unsafe {

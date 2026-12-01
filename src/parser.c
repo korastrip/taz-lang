@@ -11,7 +11,11 @@ typedef struct {
     int i;
     bool panic; /* suppress errors until resync */
     int nerr;
+    int depth;  /* recursion depth (capped, see too_deep) */
+    bool eof_reported;
 } Parser;
+
+#define MAX_DEPTH 500
 
 void nl_push(NodeList *l, Node *n) {
     if (l->len == l->cap) {
@@ -193,8 +197,26 @@ static Node *parse_type(Parser *p);
 static Node *parse_block(Parser *p);
 static Node *parse_stmt(Parser *p);
 static Node *parse_pattern(Parser *p);
+static Node *parse_type_inner(Parser *p);
+static Node *parse_unary_inner(Parser *p);
+static Node *parse_block_inner(Parser *p);
+static Node *parse_pattern_inner(Parser *p);
+static Node *parse_unary(Parser *p);
 
 static char *expect_ident(Parser *p, const char *ctx) {
+    if (pk(p) == T_IDENT) {
+        return advance(p)->sval;
+    }
+    perr_at(p, peek(p), NULL, "expected a name %s, found %s", ctx, describe(peek(p)));
+    return NULL;
+}
+
+/* Member names (after `fn` or `.`) may also be the keyword `in` (string.in). */
+static char *expect_member(Parser *p, const char *ctx) {
+    if (pk(p) == T_IN) {
+        advance(p);
+        return "in";
+    }
     if (pk(p) == T_IDENT) {
         return advance(p)->sval;
     }
@@ -252,7 +274,7 @@ static Node *parse_type_base(Parser *p) {
     return n;
 }
 
-static Node *parse_type(Parser *p) {
+static Node *parse_type_inner(Parser *p) {
     Node *n = parse_type_base(p);
     for (;;) {
         Token *t = peek(p);
@@ -354,9 +376,17 @@ static Node *parse_if(Parser *p) {
     if (accept(p, T_ELSE)) {
         if (pk(p) == T_IF) {
             Node *blk;
+            Node *st;
+            Node *inner;
             Token *it = peek(p);
             blk = mk(p, N_BLOCK, it);
-            nl_push(&blk->list, parse_if(p));
+            st = mk(p, N_EXPRSTMT, it);
+            inner = parse_if(p);
+            st->a = inner;
+            st->line = inner->line;
+            st->col = inner->col;
+            st->len = inner->len;
+            nl_push(&blk->list, st);
             n->c = blk;
         } else {
             n->c = parse_block(p);
@@ -580,9 +610,9 @@ static Node *parse_postfix(Parser *p) {
             nt = peek(p);
             f = mk(p, N_FIELD, nt);
             f->a = n;
-            if (nt->kind == T_IDENT) {
+            if (nt->kind == T_IDENT || nt->kind == T_IN) {
                 advance(p);
-                f->name = nt->sval;
+                f->name = nt->kind == T_IN ? "in" : nt->sval;
             } else if (nt->kind == T_INT) {
                 perr_at(p, nt, NULL, "expected a field or method name after '.'");
                 advance(p);
@@ -601,7 +631,7 @@ static Node *parse_postfix(Parser *p) {
     return n;
 }
 
-static Node *parse_unary(Parser *p) {
+static Node *parse_unary_inner(Parser *p) {
     Token *t = peek(p);
     if (t->kind == T_MINUS || t->kind == T_BANG || t->kind == T_TILDE) {
         Node *n = mk(p, N_UNARY, t);
@@ -791,7 +821,7 @@ static Node *parse_pattern1(Parser *p) {
     }
 }
 
-static Node *parse_pattern(Parser *p) {
+static Node *parse_pattern_inner(Parser *p) {
     Token *t = peek(p);
     Node *first = parse_pattern1(p);
     if (pk(p) == T_PIPE) {
@@ -803,6 +833,64 @@ static Node *parse_pattern(Parser *p) {
         return finish_span(p, o, t);
     }
     return first;
+}
+
+/* Deeply nested input ((((((... or {{{{... from a fuzzer) would overflow the
+   C stack: past MAX_DEPTH levels report once and skip the rest of the file. */
+static Node *too_deep(Parser *p) {
+    Token *t = peek(p);
+    Node *n = mk(p, N_INT, t);
+    perr_at(p, t, "split it into smaller expressions or functions", "nesting is too deep (more than %d levels)",
+            MAX_DEPTH);
+    while (pk(p) != T_EOF) {
+        advance(p);
+    }
+    p->eof_reported = true;
+    return n;
+}
+
+static Node *parse_type(Parser *p) {
+    Node *n;
+    if (p->depth >= MAX_DEPTH) {
+        return too_deep(p);
+    }
+    p->depth++;
+    n = parse_type_inner(p);
+    p->depth--;
+    return n;
+}
+
+static Node *parse_unary(Parser *p) {
+    Node *n;
+    if (p->depth >= MAX_DEPTH) {
+        return too_deep(p);
+    }
+    p->depth++;
+    n = parse_unary_inner(p);
+    p->depth--;
+    return n;
+}
+
+static Node *parse_block(Parser *p) {
+    Node *n;
+    if (p->depth >= MAX_DEPTH) {
+        return too_deep(p);
+    }
+    p->depth++;
+    n = parse_block_inner(p);
+    p->depth--;
+    return n;
+}
+
+static Node *parse_pattern(Parser *p) {
+    Node *n;
+    if (p->depth >= MAX_DEPTH) {
+        return too_deep(p);
+    }
+    p->depth++;
+    n = parse_pattern_inner(p);
+    p->depth--;
+    return n;
 }
 
 /* ---------- statements ---------- */
@@ -941,7 +1029,7 @@ static Node *parse_stmt(Parser *p) {
     }
 }
 
-static Node *parse_block(Parser *p) {
+static Node *parse_block_inner(Parser *p) {
     Token *t = peek(p);
     Node *b = mk(p, N_BLOCK, t);
     if (!expect(p, T_LBRACE, "to start a block")) {
@@ -966,6 +1054,14 @@ static Node *parse_block(Parser *p) {
     }
     {
         Token *close = peek(p);
+        if (close->kind == T_EOF) {
+            if (!p->eof_reported) {
+                p->eof_reported = true;
+                p->panic = false;
+                perr_at(p, t, "add the matching '}'", "unclosed '{'");
+            }
+            return b;
+        }
         if (expect(p, T_RBRACE, "to close the block")) {
             b->c = mk(p, N_BLOCK, close); /* location of '}' */
         }
@@ -1030,12 +1126,12 @@ static Node *parse_fn(Parser *p, bool pub, bool ext, bool in_impc) {
     Node *n = mk(p, N_FN, nt);
     n->pub = pub;
     n->ext = ext;
-    n->name = expect_ident(p, "for the function");
+    n->name = expect_member(p, "for the function");
     (void)t;
     if (n->name && pk(p) == T_DOT) {
         advance(p);
         n->name2 = n->name; /* receiver type */
-        n->name = expect_ident(p, "for the method");
+        n->name = expect_member(p, "for the method");
     }
     parse_tparams(p, n);
     parse_params(p, n);

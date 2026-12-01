@@ -1,3 +1,4 @@
-ptr_outside_unsafe.tz:7:7: error: pointer values can only be used inside an unsafe block
+ptr_outside_unsafe.tz:7:7: error: calling 'malloc' uses raw pointers and needs an unsafe block
       p = malloc(8)
           ^~~~~~~~~
+hint: wrap the call in unsafe { ... }

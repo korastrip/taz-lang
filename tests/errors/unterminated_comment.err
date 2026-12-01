@@ -1,3 +1,4 @@
 unterminated_comment.tz:3:1: error: unterminated block comment
     /* outer
     ^~
+hint: close it with */ (block comments nest)

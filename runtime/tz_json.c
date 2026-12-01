@@ -14,11 +14,11 @@ tz_str tz_json_fmtnum(double x) {
     int prec;
     long ex;
     char *e;
-    if (isnan(x) || isinf(x)) {
+    if (!tz_isfinite(x)) {
         return tz_str_lit("null", 4);
     }
     if (x == 0.0) {
-        return signbit(x) ? tz_str_lit("-0", 2) : tz_str_lit("0", 1);
+        return tz_signbit(x) ? tz_str_lit("-0", 2) : tz_str_lit("0", 1);
     }
     for (prec = 1; prec <= 17; prec++) {
         snprintf(sci, sizeof sci, "%.*e", prec - 1, x);

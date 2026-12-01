@@ -1,7 +1,11 @@
-// pending: how @impc exposes C constants not decided
+// C constants are declared with their C type in an @impc block.
 @imp "tz/io"
-@impc "stdint.h"
+@impc "stdint.h" {
+  let INT64_MAX: c_int64
+  let INT32_MIN: c_int32
+}
 
 fn main() {
   io.print("{INT64_MAX}")
+  io.print("{INT32_MIN}")
 }

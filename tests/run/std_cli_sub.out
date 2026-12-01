@@ -1,0 +1,56 @@
+$ gat -v remote add --branch dev origin https://example.com/x.git
+verbose=true dir=. cmd=remote
+remote origin -> https://example.com/x.git (dev)
+$ gat commit -am fix
+verbose=false dir=. cmd=commit
+commit -m fix all=true
+$ gat commit -a
+error: missing required flag --message
+$ gat log -n 3 --author ada -- -weird-path src
+verbose=false dir=. cmd=log
+log -n 3 authors=ada paths=-weird-path,src
+$ gat log -C /tmp
+verbose=false dir=/tmp cmd=log
+log -n 10 authors= paths=
+$ gat comit
+error: unknown command "comit" (did you mean "commit"?)
+$ gat 
+error: missing command
+$ gat remote add origin
+error: missing argument <url>
+$ gat --version
+gat 0.1.0
+
+$ gat --help
+A tiny git-like tool
+
+Usage: gat [options] <command>
+
+Commands:
+  commit           Record changes
+  remote           Manage remotes
+  log              Show history
+
+Options:
+  -v, --verbose    Print more
+  -C, --dir <str>  Run as if started in this directory (default: .)
+  -h, --help       Show this help
+      --version    Show the version
+
+$ gat remote add -h
+Add a remote
+
+Usage: gat remote add [options] <name> <url>
+
+Arguments:
+  <name>              Remote name
+  <url>               Remote URL
+
+Options:
+  -b, --branch <str>  Branch to track (default: main)
+  -h, --help          Show this help
+
+Global options:
+  -v, --verbose       Print more
+  -C, --dir <str>     Run as if started in this directory (default: .)
+

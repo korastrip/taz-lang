@@ -1,4 +1,4 @@
-match_nonexhaustive.tz:10:3: error: match is not exhaustive: missing .blue
+match_nonexhaustive.tz:10:3: error: match is not exhaustive: .blue is not handled
       match (c) {
-      ^~~~~~~~~
-hint: add the missing variants or a '_' arm
+      ^~~~~
+hint: add the missing case or a '_ =>' arm

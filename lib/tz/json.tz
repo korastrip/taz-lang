@@ -57,7 +57,7 @@ pub fn frommap(m: {str: Json}) -> Json {
   keys = sorted(m.keys())
   vals: [Json] = []
   for (k in keys) {
-    vals.push(m[k])
+    vals.push(m[k].unwrap())
   }
   Json.obj(keys, vals)
 }
@@ -391,7 +391,7 @@ fn pobj(s: str, pos: [int], depth: int) -> Json! {
     pos[0] = i + 1
     v = try value(s, pos, depth + 1)
     if (seen.has(k)) {
-      vals[seen[k]] = v
+      vals[seen[k].unwrap()] = v
     } else {
       seen[k] = len(keys)
       keys.push(k)

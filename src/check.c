@@ -56,6 +56,24 @@ static bool is_builtin_type_name(const char *s) {
 /* ---------------------------------------------------------------- loading */
 
 static StrMap modules_by_key;
+static Vec loading; /* Module* currently being loaded, outermost first */
+
+static void report_cycle(Node *imp, Module *m) {
+    Buf b;
+    int i;
+    int start = 0;
+    buf_init(&b);
+    for (i = 0; i < loading.len; i++) {
+        if (loading.items[i] == m) {
+            start = i;
+        }
+    }
+    for (i = start; i < loading.len; i++) {
+        buf_printf(&b, "%s -> ", ((Module *)loading.items[i])->file->path);
+    }
+    buf_puts(&b, m->file->path);
+    err_at(imp, "break the cycle by moving shared code into a third module", "circular import: %s", buf_take(&b));
+}
 
 static char *dir_of(const char *path) {
     const char *slash = strrchr(path, '/');
@@ -161,7 +179,7 @@ static void add_decl(Module *m, Decl *d, Node *at) {
                old->node ? old->node->line : 0);
         return;
     }
-    if (is_builtin_type_name(d->name)) {
+    if (is_builtin_type_name(d->name) && d->kind != D_FN) {
         err_at(at, NULL, "'%s' is a builtin type name and cannot be redefined", d->name);
         return;
     }
@@ -186,8 +204,7 @@ static Module *import_module(Module *from, Node *imp) {
         m = (Module *)strmap_get(&modules_by_key, key);
         if (m) {
             if (m->state == 1) {
-                err_at(imp, "break the cycle by moving shared code into a third module",
-                       "circular import of module '%s'", path);
+                report_cycle(imp, m);
                 return NULL;
             }
             return m;
@@ -222,8 +239,7 @@ static Module *import_module(Module *from, Node *imp) {
         m = (Module *)strmap_get(&modules_by_key, key);
         if (m) {
             if (m->state == 1) {
-                err_at(imp, "break the cycle by moving shared code into a third module",
-                       "circular import of module '%s'", path);
+                report_cycle(imp, m);
                 return NULL;
             }
             return m;
@@ -390,6 +406,7 @@ static Module *load_source(const char *key, const char *display, char *text, siz
     m->is_std = is_std;
     m->file = src_new(display, text, len);
     m->state = 1;
+    vec_push(&loading, m);
     m->has_runtime_h = runtime_has_file(xfmt("tz_%s.h", name));
     strmap_set(&modules_by_key, m->key, m);
     m->root = parse_file(m->file);
@@ -414,6 +431,7 @@ static Module *load_source(const char *key, const char *display, char *text, siz
         strmap_set(&m->imports, dep->name, dep);
     }
     collect_decls(m);
+    vec_pop(&loading);
     m->state = 2;
     m->index = prog.modules.len;
     vec_push(&prog.modules, m);
@@ -645,6 +663,14 @@ static Type *resolve_type(TCtx *c, Node *n) {
     }
 }
 
+Type *resolve_c_type(Decl *d, Node *tnode) {
+    TCtx tc;
+    memset(&tc, 0, sizeof tc);
+    tc.mod = d->mod;
+    tc.in_impc = true;
+    return resolve_type(&tc, tnode);
+}
+
 static bool ty_is_concrete(Type *t) {
     int i;
     switch (t->kind) {
@@ -845,9 +871,10 @@ static const char *const c_reserved[] = {
     "strerror", "ftell", "fseek", "rewind", "feof", "ferror", "tmpnam", "setvbuf", "setbuf",
     "localtime", "gmtime", "mktime", "strftime", "difftime", "ctime", "asctime", "_Exit", "atexit",
     "complex", "imaginary", "I", "noreturn", "alignas", "alignof", "static_assert", "thread_local",
-    "INFINITY", "NAN", "fn", NULL};
+    "INFINITY", "NAN", "fn", "int8_t", "int16_t", "int32_t", "int64_t", "uint8_t", "uint16_t",
+    "uint32_t", "uint64_t", "intptr_t", "uintptr_t", "ptrdiff_t", "INT64_MIN", "INT64_MAX", "SIZE_MAX",
+    "HUGE_VAL", "argc", "argv", NULL};
 
-char *c_ident(const char *name);
 char *c_ident(const char *name) {
     int i;
     if (name[0] == '_' || str_starts(name, "tz_") || str_starts(name, "TZ_")) {
@@ -1046,6 +1073,11 @@ static bool coerce(Node *e, Type *target) {
 }
 
 static void coerce_or_err(Node *e, Type *target, const char *what) {
+    if (e->type == ty_errany && target->kind != TY_RES && target != ty_error) {
+        err_at(e, xfmt("declare the function to return a result, e.g. -> %s!", tn(target)),
+               "err(...) can only be returned from a function that returns a result (T!)");
+        return;
+    }
     if (!coerce(e, target)) {
         const char *hint = NULL;
         if (e->type == ty_int && target == ty_float) {
@@ -1239,6 +1271,199 @@ static int find_variant(Type *t, const char *name) {
     return -1;
 }
 
+/* Constant folding for top-level `let`: literals, unary minus and + - * / %
+   on int (checked) or float. Returns a literal node or NULL (error reported). */
+static Node *const_lit(Node *at, Type *t, bool neg, uint64_t mag, double f, bool bv) {
+    Node *lit;
+    if (t == ty_float) {
+        lit = node_new(N_FLOAT, at->file, at->line, at->col, at->len);
+        lit->fval = f;
+        lit->type = ty_float;
+        return lit;
+    }
+    if (t == ty_bool) {
+        lit = node_new(N_BOOL, at->file, at->line, at->col, at->len);
+        lit->ival = bv;
+        lit->type = ty_bool;
+        return lit;
+    }
+    lit = node_new(N_INT, at->file, at->line, at->col, at->len);
+    lit->ival = mag;
+    lit->type = ty_int;
+    if (neg && mag != 0) {
+        Node *u = node_new(N_UNARY, at->file, at->line, at->col, at->len);
+        u->op = T_MINUS;
+        u->a = lit;
+        u->type = ty_int;
+        return u;
+    }
+    return lit;
+}
+
+typedef struct {
+    Type *t;
+    int64_t i;
+    double f;
+    bool b;
+    bool ok;
+} CVal;
+
+static CVal fold_rec(Node *e) {
+    CVal r;
+    memset(&r, 0, sizeof r);
+    r.t = ty_error;
+    switch (e->kind) {
+    case N_INT:
+        if (e->ival > (uint64_t)INT64_MAX) {
+            err_at(e, "int is a signed 64-bit integer", "integer literal is too large");
+            return r;
+        }
+        r.t = ty_int;
+        r.i = (int64_t)e->ival;
+        r.ok = true;
+        return r;
+    case N_FLOAT:
+        r.t = ty_float;
+        r.f = e->fval;
+        r.ok = true;
+        return r;
+    case N_BOOL:
+        r.t = ty_bool;
+        r.b = e->ival != 0;
+        r.ok = true;
+        return r;
+    case N_UNARY:
+        if (e->op == T_MINUS && e->a->kind == N_INT && !e->a->paren) {
+            if (e->a->ival > (uint64_t)INT64_MAX + 1) {
+                err_at(e->a, NULL, "integer literal is too large");
+                return r;
+            }
+            r.t = ty_int;
+            r.i = e->a->ival == (uint64_t)INT64_MAX + 1 ? INT64_MIN : -(int64_t)e->a->ival;
+            r.ok = true;
+            return r;
+        }
+        r = fold_rec(e->a);
+        if (!r.ok) {
+            return r;
+        }
+        if (e->op == T_MINUS && r.t == ty_int) {
+            if (r.i == INT64_MIN) {
+                err_at(e, NULL, "integer overflow in constant");
+                r.ok = false;
+                return r;
+            }
+            r.i = -r.i;
+            return r;
+        }
+        if (e->op == T_MINUS && r.t == ty_float) {
+            r.f = -r.f;
+            return r;
+        }
+        if (e->op == T_BANG && r.t == ty_bool) {
+            r.b = !r.b;
+            return r;
+        }
+        break;
+    case N_BINARY: {
+        CVal a = fold_rec(e->a);
+        CVal b;
+        if (!a.ok) {
+            return a;
+        }
+        b = fold_rec(e->b);
+        if (!b.ok) {
+            return b;
+        }
+        if (a.t != b.t) {
+            break;
+        }
+        r = a;
+        if (a.t == ty_int) {
+            int64_t x = a.i;
+            int64_t y = b.i;
+            bool ovf = false;
+            switch (e->op) {
+            case T_PLUS:
+                ovf = (y > 0 && x > INT64_MAX - y) || (y < 0 && x < INT64_MIN - y);
+                if (!ovf) r.i = x + y;
+                break;
+            case T_MINUS:
+                ovf = (y < 0 && x > INT64_MAX + y) || (y > 0 && x < INT64_MIN + y);
+                if (!ovf) r.i = x - y;
+                break;
+            case T_STAR:
+                if (x != 0 && y != 0) {
+                    if (x > 0 ? (y > 0 ? x > INT64_MAX / y : y < INT64_MIN / x)
+                              : (y > 0 ? x < INT64_MIN / y : x < INT64_MAX / y)) {
+                        ovf = true;
+                    }
+                }
+                if (!ovf) r.i = x * y;
+                break;
+            case T_SLASH:
+            case T_PERCENT:
+                if (y == 0) {
+                    err_at(e, NULL, "division by zero in constant");
+                    r.ok = false;
+                    return r;
+                }
+                ovf = x == INT64_MIN && y == -1;
+                if (!ovf) r.i = e->op == T_SLASH ? x / y : x % y;
+                break;
+            default:
+                r.ok = false;
+                break;
+            }
+            if (ovf) {
+                err_at(e, NULL, "integer overflow in constant");
+                r.ok = false;
+                return r;
+            }
+            if (r.ok) {
+                return r;
+            }
+        } else if (a.t == ty_float) {
+            switch (e->op) {
+            case T_PLUS: r.f = a.f + b.f; return r;
+            case T_MINUS: r.f = a.f - b.f; return r;
+            case T_STAR: r.f = a.f * b.f; return r;
+            case T_SLASH: r.f = a.f / b.f; return r;
+            default: break;
+            }
+        }
+        r.ok = false;
+        break;
+    }
+    default:
+        break;
+    }
+    err_at(e, "constants are literals (numbers, strings, booleans) or arithmetic on number literals",
+           "a top-level constant must be a literal value");
+    r.ok = false;
+    r.t = ty_error;
+    return r;
+}
+
+static Node *fold_const(Node *v, Type **t) {
+    CVal r;
+    if (v->kind == N_STR) {
+        *t = ty_str;
+        return NULL;
+    }
+    r = fold_rec(v);
+    if (!r.ok) {
+        *t = ty_error;
+        return NULL;
+    }
+    *t = r.t;
+    if (r.t == ty_int) {
+        uint64_t mag = r.i < 0 ? (uint64_t)(-(r.i + 1)) + 1u : (uint64_t)r.i;
+        return const_lit(v, ty_int, r.i < 0, mag, 0.0, false);
+    }
+    return const_lit(v, r.t, false, 0, r.f, r.b);
+}
+
 static Type *check_const(Decl *d) {
     Node *n = d->node;
     if (d->ctype) {
@@ -1262,31 +1487,15 @@ static Type *check_const(Decl *d) {
     }
     {
         Node *v = n->b;
-        Node *lit = v;
         Type *t = ty_error;
+        Node *folded;
         if (!v) {
             d->ctype = ty_error;
             return ty_error;
         }
-        if (lit->kind == N_UNARY && lit->op == T_MINUS && (lit->a->kind == N_INT || lit->a->kind == N_FLOAT)) {
-            t = lit->a->kind == N_INT ? ty_int : ty_float;
-            if (lit->a->kind == N_INT && lit->a->ival > (uint64_t)INT64_MAX + 1) {
-                err_at(lit, NULL, "integer literal is too large");
-            }
-        } else if (lit->kind == N_INT) {
-            t = ty_int;
-            if (lit->ival > (uint64_t)INT64_MAX) {
-                err_at(lit, "int is a signed 64-bit integer", "integer literal is too large");
-            }
-        } else if (lit->kind == N_FLOAT) {
-            t = ty_float;
-        } else if (lit->kind == N_BOOL) {
-            t = ty_bool;
-        } else if (lit->kind == N_STR) {
-            t = ty_str;
-        } else {
-            err_at(v, "constants are literals: numbers, strings or booleans",
-                   "a top-level constant must be a literal value");
+        folded = fold_const(v, &t);
+        if (folded) {
+            v = folded;
         }
         v->type = t;
         if (v->kind == N_UNARY) {
@@ -1435,7 +1644,9 @@ static Type **param_types_generic(Decl *d) {
     tc.ntp = d->ntparams;
     for (i = 0; i < fn->list.len; i++) {
         Node *p = fn->list.items[i];
-        if (p->flag) {
+        if (p->flag && !d->recv_decl) {
+            pts[i] = ty_error;
+        } else if (p->flag) {
             Type **args = NULL;
             int k;
             Decl *rd = d->recv_decl;
@@ -1589,8 +1800,8 @@ static Type *variant_ctor(Ctx *c, Node *call, Type *et, int vi, NodeList *args, 
             }
             et = ty_named(TY_ENUM, d, binds, d->ntparams);
         }
-        type_complete(et);
     }
+    type_complete(et);
     v = &et->variants[vi];
     call->ck = CK_VARIANT;
     call->idx = vi;
@@ -2715,7 +2926,8 @@ static Type *check_expr_inner(Ctx *c, Node *e, Type *expect, int mode) {
         Type *a = check_expr(c, e->a, ty_int);
         Type *b = check_expr(c, e->b, ty_int);
         if ((a != ty_int && a != ty_error) || (b != ty_int && b != ty_error)) {
-            err_at(e, NULL, "range bounds must be int, found %s and %s", tn(a), tn(b));
+            Type *bad = (a != ty_int && a != ty_error) ? a : b;
+            err_at(e, NULL, "range bounds must be int, found %s", tn(bad));
             return ty_error;
         }
         return ty_range;
@@ -3168,7 +3380,13 @@ static FnInst *get_inst(Decl *d, Type **targs, Module *emit_mod, Node *at) {
         Node *p = fn->list.items[i];
         Type *pt;
         Local *l = (Local *)xcalloc(1, sizeof(Local));
-        if (p->flag) {
+        if (p->flag && !d->recv_decl) {
+            if (!d->recv) {
+                err_at(p, "declare a method as fn Type.name(self)", "'self' is only allowed as the first parameter of a method");
+            }
+            pt = ty_error;
+            l->is_self = true;
+        } else if (p->flag) {
             Decl *rd = d->recv_decl;
             Type **args = NULL;
             if (rd->ntparams) {

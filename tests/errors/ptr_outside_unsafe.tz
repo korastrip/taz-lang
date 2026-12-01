@@ -1,7 +1,7 @@
-// pending: extern fn / ptr[T] syntax for raw C imports not decided
-@impc "stdlib.h"
-
-extern fn malloc(n: int) -> ptr[void]
+// (formerly pending; settled: raw C declarations go in an @impc block)
+@impc "stdlib.h" {
+  fn malloc(n: c_size) -> ptr[void]
+}
 
 fn main() {
   p = malloc(8)

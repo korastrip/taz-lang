@@ -1,4 +1,4 @@
-// pending: map iteration (order and syntax) not fixed in DESIGN.md
+// (formerly pending; settled by the compiler)
 @imp "tz/io"
 
 fn main() {

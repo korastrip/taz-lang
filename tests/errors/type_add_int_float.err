@@ -1,4 +1,4 @@
 type_add_int_float.tz:5:7: error: cannot add int and float
       x = n + 2.5
           ^~~~~~~
-hint: convert with float(n) or int(2.5)
+hint: there are no implicit conversions; use float(x) or int(x)

@@ -1,3 +1,4 @@
-circular_import.tz:2:6: error: circular import: circular_import_dir/a.tz -> circular_import_dir/b.tz -> circular_import_dir/a.tz
-    @imp "./circular_import_dir/a"
-         ^~~~~~~~~~~~~~~~~~~~~~~~~
+circular_import_dir/b.tz:1:1: error: circular import: circular_import_dir/a.tz -> circular_import_dir/b.tz -> circular_import_dir/a.tz
+    @imp "./a"
+    ^~~~~~~~~~
+hint: break the cycle by moving shared code into a third module

@@ -1,10 +1,10 @@
-// pending: how @impc exposes C functions (auto from header vs extern fn declarations) not decided
+// C functions of a header, called directly (Taz float is C double).
 @imp "tz/io"
-@impc "math.h"
-
-extern fn sqrt(x: float) -> float
-extern fn pow(x: float, y: float) -> float
-extern fn floor(x: float) -> float
+@impc "math.h" {
+  fn sqrt(x: float) -> float
+  fn pow(x: float, y: float) -> float
+  fn floor(x: float) -> float
+}
 
 fn main() {
   io.print("{sqrt(16.0)} {pow(2.0, 10.0)} {floor(-1.5)}")

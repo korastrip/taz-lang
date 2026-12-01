@@ -1,0 +1,12 @@
+@imp "tz/io"
+@imp "tz/cli"
+
+fn main() {
+  app = cli.app("greet", "Say hello")
+  app.str("name", "n", "world", "Who to greet")
+  app.int("times", "t", 1, "How many times")
+  m = app.run()
+  for (i in 0..<m.int("times")) {
+    io.print("hello {m.str("name")}")
+  }
+}

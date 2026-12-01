@@ -1,0 +1,65 @@
+@imp "tz/io"
+@imp "tz/cli"
+@imp "tz/string"
+
+fn mkapp() -> cli.App {
+  app = cli.app("gat", "A tiny git-like tool")
+  app.version("0.1.0")
+  app.bool("verbose", "v", "Print more")
+  app.str("dir", "C", ".", "Run as if started in this directory")
+  commit = app.sub("commit", "Record changes")
+  commit.str("message", "m", "", "Commit message")
+  commit.require("message")
+  commit.bool("all", "a", "Stage modified files first")
+  remote = app.sub("remote", "Manage remotes")
+  add = remote.sub("add", "Add a remote")
+  add.str("branch", "b", "main", "Branch to track")
+  add.arg("name", "Remote name")
+  add.arg("url", "Remote URL")
+  remote.sub("list", "List remotes")
+  log = app.sub("log", "Show history")
+  log.int("max", "n", 10, "Number of entries")
+  log.list("author", "", "Only these authors")
+  log.rest("paths", "Limit to these paths")
+  app
+}
+
+fn show(args: [str]) {
+  io.print("$ gat {string.join(args, " ")}")
+  match (mkapp().parse(args)) {
+    ok(m) => {
+      if (m.help != "") {
+        io.print(m.help)
+        return
+      }
+      s = m.sub()
+      io.print("verbose={m.bool("verbose")} dir={m.str("dir")} cmd={m.cmd()}")
+      match (s.name) {
+        "commit" => io.print("commit -m {s.str("message")} all={s.bool("all")}")
+        "remote" => {
+          r = s.sub()
+          match (r.name) {
+            "add" => io.print("remote {r.pos("name")} -> {r.pos("url")} ({r.str("branch")})")
+            _ => io.print("remote list")
+          }
+        }
+        _ => io.print("log -n {s.int("max")} authors={string.join(s.list("author"), ",")} paths={string.join(s.list("paths"), ",")}")
+      }
+    }
+    err(e) => io.print("error: {e}")
+  }
+}
+
+fn main() {
+  show(["-v", "remote", "add", "--branch", "dev", "origin", "https://example.com/x.git"])
+  show(["commit", "-am", "fix"])
+  show(["commit", "-a"])
+  show(["log", "-n", "3", "--author", "ada", "--", "-weird-path", "src"])
+  show(["log", "-C", "/tmp"])
+  show(["comit"])
+  show([])
+  show(["remote", "add", "origin"])
+  show(["--version"])
+  show(["--help"])
+  show(["remote", "add", "-h"])
+}

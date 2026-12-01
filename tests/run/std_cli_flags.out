@@ -1,0 +1,27 @@
+[] title=none count=1 ratio=0.5 v=false x=false out=- inc= file=
+[-title=hey] title=hey count=1 ratio=0.5 v=false x=false out=- inc= file=
+[-title hey] title=hey count=1 ratio=0.5 v=false x=false out=- inc= file=
+[--title=hey] title=hey count=1 ratio=0.5 v=false x=false out=- inc= file=
+[--title hey] title=hey count=1 ratio=0.5 v=false x=false out=- inc= file=
+[-t hey] title=hey count=1 ratio=0.5 v=false x=false out=- inc= file=
+[-t=hey] title=hey count=1 ratio=0.5 v=false x=false out=- inc= file=
+[--count -3] title=none count=-3 ratio=0.5 v=false x=false out=- inc= file=
+[-c=7 --ratio 2.25] title=none count=7 ratio=2.25 v=false x=false out=- inc= file=
+[--verbose] title=none count=1 ratio=0.5 v=true x=false out=- inc= file=
+[--verbose=false] title=none count=1 ratio=0.5 v=false x=false out=- inc= file=
+[--verbose=TRUE --no-extra] title=none count=1 ratio=0.5 v=true x=false out=- inc= file=
+[-vx] title=none count=1 ratio=0.5 v=true x=true out=- inc= file=
+[-vo out.txt] title=none count=1 ratio=0.5 v=true x=false out=out.txt inc= file=
+[-I a -I b --include=c] title=none count=1 ratio=0.5 v=false x=false out=- inc=a,b,c file=
+[--title a --title b] title=b count=1 ratio=0.5 v=false x=false out=- inc= file=
+[f.txt --count 2] title=none count=2 ratio=0.5 v=false x=false out=- inc= file=f.txt
+[-- -weird] title=none count=1 ratio=0.5 v=false x=false out=- inc= file=-weird
+[-] title=none count=1 ratio=0.5 v=false x=false out=- inc= file=-
+[--titel x] error: unknown flag --titel (did you mean --title?)
+[--count] error: flag --count needs a value
+[--count abc] error: invalid value "abc" for --count: expected an integer
+[--ratio x] error: invalid value "x" for --ratio: expected a number
+[--verbose=maybe] error: invalid value "maybe" for --verbose: expected true or false
+[--no-verbose=1] error: flag --no-verbose does not take a value
+[a b] error: unexpected argument "b"
+[-n5] error: unknown flag -n5

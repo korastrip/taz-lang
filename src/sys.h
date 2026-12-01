@@ -1,0 +1,23 @@
+/* OS services used by the driver: processes, files, directories.
+   POSIX and Win32 implementations in sys.c. */
+#ifndef TAZ_SYS_H
+#define TAZ_SYS_H
+
+#include "util.h"
+
+bool sys_mkdirs(const char *path);
+bool sys_exists(const char *path);
+bool sys_rename(const char *from, const char *to);
+bool sys_which(const char *prog);
+long sys_pid(void);
+const char *sys_exe_suffix(void);
+char *sys_default_cache_dir(void);
+char *sys_self_path(void);              /* path of the running taz, or NULL */
+int sys_run(char **argv);               /* run and wait; exit status (128+sig on signal), -1 if it cannot start */
+int sys_exec(const char *path, char **argv); /* replace the process (POSIX) or run and return its status */
+void sys_find_files(const char *dir, const char *suffix, Vec *out); /* sorted, recursive */
+
+/* runtime/ and lib/ files embedded at build time (src/embedded.c); NULL if absent. */
+char *embedded_file(const char *path, size_t *len);
+
+#endif

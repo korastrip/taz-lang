@@ -1,4 +1,4 @@
-// pending: stdlib module not yet checked by the compiler
+// (formerly pending; settled by the compiler)
 @imp "tz/io"
 @imp "tz/json"
 @imp "tz/string"
@@ -41,7 +41,7 @@ fn main() -> void! {
   fm = json.frommap(m)
   io.print(json.dump(fm))
   back = fm.asmap().unwrap()
-  io.print("{len(back)} {back["mid"].asint().unwrap()}")
+  io.print("{len(back)} {back["mid"].unwrap().asint().unwrap()}")
 
   dup = try json.parse("\{\"k\": 1, \"j\": 2, \"k\": 3\}")
   io.print(json.dump(dup))

@@ -1,4 +1,4 @@
-list_empty_untyped.tz:2:7: error: cannot infer the element type of an empty list
+list_empty_untyped.tz:2:7: error: cannot infer the type of 'x'
       x = []
           ^~
-hint: add a type annotation, like x: [int] = []
+hint: add a type: x: [int] = ...

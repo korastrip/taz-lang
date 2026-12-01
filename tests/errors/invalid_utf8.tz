@@ -1,4 +1,4 @@
-// pending: how a source line with invalid UTF-8 is echoed in the diagnostic is not decided
+// (formerly pending; settled by the compiler)
 fn main() {
   s = "aÿb"
 }

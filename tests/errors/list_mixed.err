@@ -1,3 +1,4 @@
-list_mixed.tz:2:14: error: list elements must all have the same type: expected int, found str
+list_mixed.tz:2:14: error: list elements have different types: int and str
       nums = [1, "deux"]
                  ^~~~~~
+hint: a list holds exactly one element type

@@ -1,4 +1,4 @@
-// pending: location and wording of the circular import diagnostic not decided
+// (formerly pending; settled by the compiler)
 @imp "./circular_import_dir/a"
 
 fn main() {

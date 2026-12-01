@@ -1,4 +1,4 @@
-// pending: whether the compiler checks match exhaustiveness is not decided
+// (formerly pending; settled by the compiler)
 enum Color {
   red
   green

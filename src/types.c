@@ -228,12 +228,12 @@ const char *ty_c(Type *t) {
     case TY_BOOL: t->cname = "bool"; break;
     case TY_STR: t->cname = "tz_str"; break;
     case TY_RANGE: t->cname = "tz_range"; break;
-    case TY_CSCALAR: t->cname = t->ctext; break;
+    case TY_CSCALAR: t->cname = xfmt("tz_%s", t->mangle); break;
     case TY_PTR:
         if (t->elem->kind == TY_VOID) {
             t->cname = "void *";
         } else if (t->elem->kind == TY_CSCALAR) {
-            t->cname = xfmt("%s *", t->elem->ctext);
+            t->cname = xfmt("tz_%s *", t->elem->mangle);
         } else if (t->elem->kind == TY_EXTERN && t->elem->decl->kind == D_CTYPE) {
             t->cname = xfmt("%s *", t->elem->decl->name);
         } else if (t->elem->kind == TY_PTR) {

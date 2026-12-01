@@ -1,4 +1,4 @@
-// pending: INT64_MIN % -1 is UB in C; DESIGN.md says only that INT64_MIN / -1 panics
+// (formerly pending; settled by the compiler)
 @imp "tz/io"
 
 fn main() {

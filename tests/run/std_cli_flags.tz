@@ -1,0 +1,53 @@
+@imp "tz/io"
+@imp "tz/cli"
+@imp "tz/string"
+
+fn mkapp() -> cli.App {
+  app = cli.app("demo", "Flag spellings")
+  app.str("title", "t", "none", "A title")
+  app.int("count", "c", 1, "A count")
+  app.float("ratio", "r", 0.5, "A ratio")
+  app.bool("verbose", "v", "Verbose")
+  app.bool("extra", "x", "Extra")
+  app.str("out", "o", "-", "Output")
+  app.list("include", "I", "Include dirs")
+  app.optarg("file", "A file")
+  app
+}
+
+fn show(args: [str]) {
+  match (mkapp().parse(args)) {
+    ok(m) => io.print("[{string.join(args, " ")}] title={m.str("title")} count={m.int("count")} ratio={m.float("ratio")} v={m.bool("verbose")} x={m.bool("extra")} out={m.str("out")} inc={string.join(m.list("include"), ",")} file={m.pos("file")}")
+    err(e) => io.print("[{string.join(args, " ")}] error: {e}")
+  }
+}
+
+fn main() {
+  show([])
+  show(["-title=hey"])
+  show(["-title", "hey"])
+  show(["--title=hey"])
+  show(["--title", "hey"])
+  show(["-t", "hey"])
+  show(["-t=hey"])
+  show(["--count", "-3"])
+  show(["-c=7", "--ratio", "2.25"])
+  show(["--verbose"])
+  show(["--verbose=false"])
+  show(["--verbose=TRUE", "--no-extra"])
+  show(["-vx"])
+  show(["-vo", "out.txt"])
+  show(["-I", "a", "-I", "b", "--include=c"])
+  show(["--title", "a", "--title", "b"])
+  show(["f.txt", "--count", "2"])
+  show(["--", "-weird"])
+  show(["-"])
+  show(["--titel", "x"])
+  show(["--count"])
+  show(["--count", "abc"])
+  show(["--ratio", "x"])
+  show(["--verbose=maybe"])
+  show(["--no-verbose=1"])
+  show(["a", "b"])
+  show(["-n5"])
+}

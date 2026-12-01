@@ -1,3 +1,4 @@
 unclosed_brace.tz:1:11: error: unclosed '{'
     fn main() {
               ^
+hint: add the matching '}'

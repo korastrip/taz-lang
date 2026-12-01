@@ -97,11 +97,34 @@ void diag_error(SrcFile *f, int line, int col, int len, const char *hint, const 
         if (len < 1) {
             len = 1;
         }
-        buf_puts(&b, "    ");
-        buf_add(&b, ls, (size_t)ll);
-        buf_puts(&b, "\n    ");
-        for (i = 0; i < c0; i++) {
-            buf_putc(&b, ls[i] == '\t' ? '\t' : ' ');
+        /* very long lines (generated or minified code): show 160 bytes
+           around the error, with "..." where the line was cut */
+        if (ll > 160) {
+            int from = c0 > 60 ? c0 - 60 : 0;
+            int to;
+            while (from > 0 && ((unsigned char)ls[from] & 0xC0) == 0x80) {
+                from--; /* not in the middle of a UTF-8 sequence */
+            }
+            to = from + 160 < ll ? from + 160 : ll;
+            while (to < ll && ((unsigned char)ls[to] & 0xC0) == 0x80) {
+                to++;
+            }
+            if (c0 + len > to) {
+                len = to - c0 > 0 ? to - c0 : 1;
+            }
+            buf_puts(&b, from > 0 ? "    ..." : "    ");
+            buf_add(&b, ls + from, (size_t)(to - from));
+            buf_puts(&b, to < ll ? "...\n    " : "\n    ");
+            for (i = from > 0 ? -3 : 0; i < c0 - from; i++) {
+                buf_putc(&b, ' ');
+            }
+        } else {
+            buf_puts(&b, "    ");
+            buf_add(&b, ls, (size_t)ll);
+            buf_puts(&b, "\n    ");
+            for (i = 0; i < c0; i++) {
+                buf_putc(&b, ls[i] == '\t' ? '\t' : ' ');
+            }
         }
         buf_putc(&b, '^');
         for (i = 1; i < len; i++) {

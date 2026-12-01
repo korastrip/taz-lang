@@ -127,9 +127,6 @@ run_timeout() {
     kill $_wd 2>/dev/null
     wait $_wd 2>/dev/null
     [ -f "$TMP/timedout" ] && RC=124
-    if [ $WINDOWS -eq 1 ]; then
-        tr -d '\r' <"$_out" >"$_out.lf" && mv "$_out.lf" "$_out"
-    fi
 }
 
 matches_filter() {
@@ -226,6 +223,8 @@ check_static() {
 }
 
 # ---- per test ----------------------------------------------------------------
+# Programs run from tests/run like in run_tests.sh (std_os checks the cwd).
+cd "$ROOT/tests/run" || exit 2
 PASS=0; FAIL=0; SKIP=0
 FAILED_LIST=
 

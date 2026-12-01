@@ -1,4 +1,4 @@
-let_compound.tz:3:3: error: cannot assign to 'n': it is declared with let
+let_compound.tz:3:3: error: cannot assign to immutable variable 'n'
       n += 1
       ^
-hint: remove 'let' to make it mutable
+hint: declare it without 'let' to make it mutable

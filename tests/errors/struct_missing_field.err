@@ -1,3 +1,4 @@
 struct_missing_field.tz:7:7: error: missing field 'y' in Point literal
       p = Point{x: 1}
           ^~~~~~~~~~~
+hint: every field must be given a value

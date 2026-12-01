@@ -1,0 +1,107 @@
+@imp "tz/io"
+
+struct Item {
+  name: str
+  tags: [str]
+}
+
+enum Msg {
+  quit
+  say(text: str)
+  move(x: int, y: int)
+}
+
+fn find(items: [Item], want: str) -> Item? {
+  for (it in items) {
+    label = "item {it.name}"
+    if (it.name == want) {
+      return it
+    }
+    if (len(label) > 100) {
+      break
+    }
+  }
+  none
+}
+
+fn parse(s: str) -> int! {
+  if (s == "") {
+    return err("empty input")
+  }
+  len(s)
+}
+
+fn total(xs: [str]) -> int! {
+  sum = 0
+  for (x in xs) {
+    n = try parse(x)
+    sum += n
+  }
+  sum
+}
+
+fn describe(m: Msg) -> str {
+  match (m) {
+    .quit => "quit"
+    .say(t) => "say {t}"
+    .move(x, y) => "move {x},{y}"
+  }
+}
+
+fn main() {
+  items = [Item{name: "a", tags: ["x"]}, Item{name: "b", tags: ["y", "z"]}]
+  match (find(items, "b")) {
+    none => io.print("not found")
+    it => io.print("found {it.name} with {len(it.tags)} tags")
+  }
+  io.print("{find(items, "q") == none}")
+  match (total(["ab", "cde"])) {
+    ok(n) => io.print("total {n}")
+    err(e) => io.print("error {e}")
+  }
+  match (total(["ab", "", "x"])) {
+    ok(n) => io.print("total {n}")
+    err(e) => io.print("error {e}")
+  }
+  s = "start"
+  match (s) {
+    "start" => {
+      s = "changed {s}"
+      io.print(s)
+    }
+    _ => io.print("other")
+  }
+  msgs = [Msg.say("hi"), Msg.move(1, 2), Msg.quit]
+  for (m in msgs) {
+    io.print(describe(m))
+  }
+  words: [str] = []
+  i = 0
+  while (len(words) < 3 && "w{i}" != "w9") {
+    words.push("w{i}")
+    i += 1
+    if (i == 2) {
+      continue
+    }
+  }
+  io.print(string_of(words))
+  acc = ""
+  for (k in 0..<5) {
+    acc = acc + "{k}"
+    if (k == 3) {
+      break
+    }
+  }
+  io.print(acc)
+}
+
+fn string_of(ws: [str]) -> str {
+  out = ""
+  for (i, w in ws) {
+    if (i > 0) {
+      out += ","
+    }
+    out += w
+  }
+  out
+}

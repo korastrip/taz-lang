@@ -1,3 +1,4 @@
 type_compare_int_str.tz:2:7: error: cannot compare int and str
       b = 1 == "a"
           ^~~~~~~~
+hint: convert with str(...), or use interpolation: "{x}"

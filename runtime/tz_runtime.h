@@ -15,7 +15,32 @@
 #define TZ_INLINE static inline
 #endif
 
-#define TZ_NOP(x) ((void)0)
+#define TZ_NOP(x) ((void)(x))
+
+/* C scalar types of @impc declarations, named so that generated code never
+   spells a plain C integer type. */
+typedef char tz_c_char;
+typedef signed char tz_c_schar;
+typedef unsigned char tz_c_uchar;
+typedef short tz_c_short;
+typedef unsigned short tz_c_ushort;
+typedef int tz_c_int;
+typedef unsigned int tz_c_uint;
+typedef long tz_c_long;
+typedef unsigned long tz_c_ulong;
+typedef long long tz_c_longlong;
+typedef unsigned long long tz_c_ulonglong;
+typedef size_t tz_c_size;
+typedef int8_t tz_c_int8;
+typedef uint8_t tz_c_uint8;
+typedef int16_t tz_c_int16;
+typedef uint16_t tz_c_uint16;
+typedef int32_t tz_c_int32;
+typedef uint32_t tz_c_uint32;
+typedef int64_t tz_c_int64;
+typedef uint64_t tz_c_uint64;
+typedef float tz_c_float;
+typedef double tz_c_double;
 
 /* Process lifecycle */
 void tz_rt_init(int argc, char **argv);
@@ -26,20 +51,145 @@ const char *tz_rt_argv(int64_t i);
 /* Panics: flush stdout, print "file:line: panic: msg" to stderr, _Exit(101). */
 void tz_panic(const char *file, int64_t line, const char *msg);
 
-/* Checked integer arithmetic (portable C, no builtins). */
-int64_t tz_add_i64(int64_t a, int64_t b, const char *file, int64_t line);
-int64_t tz_sub_i64(int64_t a, int64_t b, const char *file, int64_t line);
-int64_t tz_mul_i64(int64_t a, int64_t b, const char *file, int64_t line);
-int64_t tz_div_i64(int64_t a, int64_t b, const char *file, int64_t line);
-int64_t tz_mod_i64(int64_t a, int64_t b, const char *file, int64_t line);
-int64_t tz_neg_i64(int64_t a, const char *file, int64_t line);
-int64_t tz_shl_i64(int64_t a, int64_t b, const char *file, int64_t line);
-int64_t tz_shr_i64(int64_t a, int64_t b, const char *file, int64_t line);
 
-/* Wrapping arithmetic (+% -% *%), computed through uint64_t. */
-int64_t tz_wadd_i64(int64_t a, int64_t b);
-int64_t tz_wsub_i64(int64_t a, int64_t b);
-int64_t tz_wmul_i64(int64_t a, int64_t b);
+/* Float classification without the <math.h> macros (some C libraries, e.g.
+   mingw, define them in a way that trips -Wconversion). */
+TZ_INLINE bool tz_isnan(double x) {
+    return x != x;
+}
+
+TZ_INLINE bool tz_isfinite(double x) {
+    return x - x == 0.0; /* inf - inf and nan - nan are nan */
+}
+
+TZ_INLINE bool tz_signbit(double x) {
+    uint64_t bits;
+    memcpy(&bits, &x, sizeof bits);
+    return (bits >> 63) != 0;
+}
+
+/* Checked integer arithmetic (portable C, no builtins), inline so that the
+   C compiler sees through it. */
+/* uint64_t -> int64_t two's complement reinterpretation without
+   implementation-defined conversions. */
+TZ_INLINE int64_t tz_from_u64(uint64_t u) {
+    if (u <= (uint64_t)INT64_MAX) {
+        return (int64_t)u;
+    }
+    return -(int64_t)(~u) - 1;
+}
+
+TZ_INLINE int64_t tz_add_i64(int64_t a, int64_t b, const char *file, int64_t line) {
+    uint64_t ua = (uint64_t)a;
+    uint64_t ub = (uint64_t)b;
+    uint64_t ur = ua + ub;
+    /* overflow iff a and b have the same sign and the result does not */
+    if (((ua ^ ur) & (ub ^ ur)) >> 63) {
+        tz_panic(file, line, "integer overflow");
+    }
+    return tz_from_u64(ur);
+}
+
+TZ_INLINE int64_t tz_sub_i64(int64_t a, int64_t b, const char *file, int64_t line) {
+    uint64_t ua = (uint64_t)a;
+    uint64_t ub = (uint64_t)b;
+    uint64_t ur = ua - ub;
+    /* overflow iff a and b have different signs and the result's sign is not a's */
+    if (((ua ^ ub) & (ua ^ ur)) >> 63) {
+        tz_panic(file, line, "integer overflow");
+    }
+    return tz_from_u64(ur);
+}
+
+TZ_INLINE int64_t tz_mul_i64(int64_t a, int64_t b, const char *file, int64_t line) {
+    /* fast path: both operands in [-2^31, 2^31) cannot overflow */
+    if ((uint64_t)a + UINT64_C(0x80000000) < UINT64_C(0x100000000) &&
+        (uint64_t)b + UINT64_C(0x80000000) < UINT64_C(0x100000000)) {
+        return a * b;
+    }
+    if (a > 0) {
+        if (b > 0) {
+            if (a > INT64_MAX / b) {
+                tz_panic(file, line, "integer overflow");
+            }
+        } else if (b < INT64_MIN / a) {
+            tz_panic(file, line, "integer overflow");
+        }
+    } else if (a < 0) {
+        if (b > 0) {
+            if (a < INT64_MIN / b) {
+                tz_panic(file, line, "integer overflow");
+            }
+        } else if (b < 0 && a < INT64_MAX / b) {
+            tz_panic(file, line, "integer overflow");
+        }
+    }
+    return a * b;
+}
+
+TZ_INLINE int64_t tz_div_i64(int64_t a, int64_t b, const char *file, int64_t line) {
+    if (b == 0) {
+        tz_panic(file, line, "division by zero");
+    }
+    if (a == INT64_MIN && b == -1) {
+        tz_panic(file, line, "integer overflow");
+    }
+    return a / b;
+}
+
+TZ_INLINE int64_t tz_mod_i64(int64_t a, int64_t b, const char *file, int64_t line) {
+    if (b == 0) {
+        tz_panic(file, line, "division by zero");
+    }
+    if (a == INT64_MIN && b == -1) {
+        tz_panic(file, line, "integer overflow");
+    }
+    return a % b;
+}
+
+TZ_INLINE int64_t tz_neg_i64(int64_t a, const char *file, int64_t line) {
+    if (a == INT64_MIN) {
+        tz_panic(file, line, "integer overflow");
+    }
+    return -a;
+}
+
+TZ_INLINE int64_t tz_shl_i64(int64_t a, int64_t b, const char *file, int64_t line) {
+    if (b < 0 || b > 63) {
+        tz_panic(file, line, "shift count out of range");
+    }
+    return tz_from_u64((uint64_t)a << b);
+}
+
+TZ_INLINE int64_t tz_shr_i64(int64_t a, int64_t b, const char *file, int64_t line) {
+    if (b < 0 || b > 63) {
+        tz_panic(file, line, "shift count out of range");
+    }
+    if (a < 0) {
+        return ~(~a >> b); /* arithmetic shift, portable */
+    }
+    return a >> b;
+}
+
+TZ_INLINE int64_t tz_wadd_i64(int64_t a, int64_t b) {
+    return tz_from_u64((uint64_t)a + (uint64_t)b);
+}
+
+TZ_INLINE int64_t tz_wsub_i64(int64_t a, int64_t b) {
+    return tz_from_u64((uint64_t)a - (uint64_t)b);
+}
+
+TZ_INLINE int64_t tz_wmul_i64(int64_t a, int64_t b) {
+    return tz_from_u64((uint64_t)a * (uint64_t)b);
+}
+
+/* Bounds check for indexing: returns i, panics when out of range. */
+TZ_INLINE int64_t tz_index(int64_t i, int64_t len, const char *file, int64_t line) {
+    if (i < 0 || i >= len) {
+        tz_panic(file, line, "index out of bounds");
+    }
+    return i;
+}
 
 /* Conversions */
 int64_t tz_float_to_int(double x, const char *file, int64_t line);
@@ -64,12 +214,22 @@ void tz_str_release(tz_str s);
 tz_str tz_str_concat(tz_str a, tz_str b);
 bool tz_str_eq(tz_str a, tz_str b);
 int64_t tz_str_cmp(tz_str a, tz_str b);
-int64_t tz_str_byte(tz_str s, int64_t i, const char *file, int64_t line);
 tz_str tz_str_slice(tz_str s, int64_t start, int64_t end, const char *file, int64_t line);
 tz_str tz_str_from_int(int64_t v);
 tz_str tz_str_from_float(double v);
 tz_str tz_str_from_bool(bool v);
 uint64_t tz_str_hash(tz_str s);
+
+/* s[i]: the i-th byte, bounds-checked. */
+TZ_INLINE int64_t tz_str_byte(tz_str s, int64_t i, const char *file, int64_t line) {
+    if (i < 0 || i >= s.len) {
+        tz_panic(file, line, "index out of bounds");
+    }
+    return (int64_t)(unsigned char)s.ptr[i];
+}
+
+/* Panic whose message is prefix followed by the bytes of msg (panic(s), assert, unwrap). */
+void tz_panic_str(const char *file, int64_t line, const char *prefix, tz_str msg);
 
 /* String builder (used by interpolation). */
 typedef struct {
@@ -88,8 +248,11 @@ tz_str tz_strbuf_finish(tz_strbuf *b);
 
 /* Builtin print(x): writes s and a newline to stdout. */
 void tz_rt_println(tz_str s);
-/* Exit code of a `fn main() -> void!`: prints "error: <msg>" on failure. */
+/* Exit code of a `fn main() -> void!`: prints "error: <msg>" on failure and
+   releases err. */
 int tz_rt_main_result(bool ok, tz_str err);
+/* Exit code of a `fn main() -> int` (truncated to 0..255 like the shell). */
+int tz_rt_exit_code(int64_t code);
 
 /* Allocation: aborts with a panic on out-of-memory. */
 void *tz_alloc(size_t size);
@@ -345,7 +508,8 @@ uint64_t tz_hash_int(int64_t v);
         return false;                                           \
     }
 
-/* Maps: insertion-ordered hash maps. Entries live in keys/vals/live
+/* Maps: insertion-ordered hash maps. KL/VL are the C list types of keys and
+   values (keys(), values()), VO the C option type of values (get()). Entries live in keys/vals/live
    (0..used-1, live[i] false for removed entries); slots is an open
    addressing index (entry index + 1, 0 = empty), nslots a power of two. */
 #define TZ_MAP_TYPE(M, K, V)              \
@@ -361,20 +525,20 @@ uint64_t tz_hash_int(int64_t v);
         int64_t nslots;                   \
     } *tz_map_##M;
 
-#define TZ_MAP_PROTOS(M, K, V, KM, VM, SC)                       \
+#define TZ_MAP_PROTOS(M, K, V, KL, VL, VO, SC)                       \
     SC tz_map_##M tz_map_##M##_new(void);                        \
     SC int64_t tz_map_##M##_len(tz_map_##M m);                   \
-    SC tz_opt_##VM tz_map_##M##_get(tz_map_##M m, K k);          \
+    SC VO tz_map_##M##_get(tz_map_##M m, K k);          \
     SC bool tz_map_##M##_has(tz_map_##M m, K k);                 \
     SC void tz_map_##M##_set(tz_map_##M m, K k, V v);            \
     SC bool tz_map_##M##_remove(tz_map_##M m, K k);              \
     SC void tz_map_##M##_clear(tz_map_##M m);                    \
-    SC tz_list_##KM tz_map_##M##_keys(tz_map_##M m);             \
-    SC tz_list_##VM tz_map_##M##_values(tz_map_##M m);           \
+    SC KL tz_map_##M##_keys(tz_map_##M m);             \
+    SC VL tz_map_##M##_values(tz_map_##M m);           \
     SC void tz_map_##M##_retain(tz_map_##M m);                   \
     SC void tz_map_##M##_release(tz_map_##M m);
 
-#define TZ_MAP_IMPL(M, K, V, KM, VM, HASH, EQ, KRET, KREL, VRET, VREL, SC)                         \
+#define TZ_MAP_IMPL(M, K, V, KL, VL, VO, HASH, EQ, KRET, KREL, VRET, VREL, SC)                         \
     SC tz_map_##M tz_map_##M##_new(void) {                                                         \
         tz_map_##M m = (tz_map_##M)tz_alloc(sizeof *m);                                            \
         memset(m, 0, sizeof *m);                                                                   \
@@ -384,7 +548,7 @@ uint64_t tz_hash_int(int64_t v);
     SC int64_t tz_map_##M##_len(tz_map_##M m) {                                                    \
         return m->len;                                                                             \
     }                                                                                              \
-    static int64_t tz_map_##M##_find(tz_map_##M m, K k) {                                          \
+    TZ_INLINE int64_t tz_map_##M##_find(tz_map_##M m, K k) {                                          \
         uint64_t mask;                                                                             \
         uint64_t i;                                                                                \
         if (m->nslots == 0) {                                                                      \
@@ -403,7 +567,7 @@ uint64_t tz_hash_int(int64_t v);
             i = (i + 1u) & mask;                                                                   \
         }                                                                                          \
     }                                                                                              \
-    static void tz_map_##M##_reindex(tz_map_##M m, int64_t need) {                                 \
+    TZ_INLINE void tz_map_##M##_reindex(tz_map_##M m, int64_t need) {                                 \
         int64_t i;                                                                                 \
         int64_t j = 0;                                                                             \
         int64_t ns = 8;                                                                            \
@@ -441,9 +605,9 @@ uint64_t tz_hash_int(int64_t v);
             m->slots[h] = i + 1;                                                                   \
         }                                                                                          \
     }                                                                                              \
-    SC tz_opt_##VM tz_map_##M##_get(tz_map_##M m, K k) {                                           \
+    SC VO tz_map_##M##_get(tz_map_##M m, K k) {                                           \
         int64_t e = tz_map_##M##_find(m, k);                                                       \
-        tz_opt_##VM o;                                                                             \
+        VO o;                                                                             \
         memset(&o, 0, sizeof o);                                                                   \
         if (e >= 0) {                                                                              \
             o.has = true;                                                                          \
@@ -507,22 +671,22 @@ uint64_t tz_hash_int(int64_t v);
         }                                                                                          \
         m->used = 0;                                                                               \
     }                                                                                              \
-    SC tz_list_##KM tz_map_##M##_keys(tz_map_##M m) {                                              \
-        tz_list_##KM l = tz_list_##KM##_new();                                                     \
+    SC KL tz_map_##M##_keys(tz_map_##M m) {                                              \
+        KL l = KL##_new();                                                     \
         int64_t i;                                                                                 \
         for (i = 0; i < m->used; i++) {                                                            \
             if (m->live[i]) {                                                                      \
-                tz_list_##KM##_push(l, m->keys[i]);                                                \
+                KL##_push(l, m->keys[i]);                                                \
             }                                                                                      \
         }                                                                                          \
         return l;                                                                                  \
     }                                                                                              \
-    SC tz_list_##VM tz_map_##M##_values(tz_map_##M m) {                                            \
-        tz_list_##VM l = tz_list_##VM##_new();                                                     \
+    SC VL tz_map_##M##_values(tz_map_##M m) {                                            \
+        VL l = VL##_new();                                                     \
         int64_t i;                                                                                 \
         for (i = 0; i < m->used; i++) {                                                            \
             if (m->live[i]) {                                                                      \
-                tz_list_##VM##_push(l, m->vals[i]);                                                \
+                VL##_push(l, m->vals[i]);                                                \
             }                                                                                      \
         }                                                                                          \
         return l;                                                                                  \
@@ -544,41 +708,37 @@ uint64_t tz_hash_int(int64_t v);
 
 /* ---------------- builtin instantiations (implemented in tz_runtime.c) ---------------- */
 
-#define TZ_BUILTIN_OPT(M, T)  \
-    TZ_OPT_DECL(M, T)         \
-    TZ_OPT_PROTOS(M, T, )
-
-#define TZ_BUILTIN_RES(M, T)  \
-    TZ_RES_DECL(M, T)         \
-    TZ_RES_PROTOS(M, T, )
+/* `bool` is a macro (stdbool.h): a mangled name M must only be pasted with
+   ## by the leaf macros above, never passed through another macro (it
+   would expand to _Bool). The *_DECL helpers are for non-bool names only. */
 
 #ifndef TZ_DEF_opt_int
 #define TZ_FWD_opt_int
 #define TZ_DEF_opt_int
 #define TZ_PROTO_opt_int
 #define TZ_IMPL_opt_int
-TZ_BUILTIN_OPT(int, int64_t)
+TZ_OPT_FWD(int) TZ_OPT_BODY(int, int64_t) TZ_OPT_PROTOS(int, int64_t, TZ_INLINE)
 #endif
 #ifndef TZ_DEF_opt_float
 #define TZ_FWD_opt_float
 #define TZ_DEF_opt_float
 #define TZ_PROTO_opt_float
 #define TZ_IMPL_opt_float
-TZ_BUILTIN_OPT(float, double)
+TZ_OPT_FWD(float) TZ_OPT_BODY(float, double) TZ_OPT_PROTOS(float, double, TZ_INLINE)
 #endif
 #ifndef TZ_DEF_opt_bool
 #define TZ_FWD_opt_bool
 #define TZ_DEF_opt_bool
 #define TZ_PROTO_opt_bool
 #define TZ_IMPL_opt_bool
-TZ_BUILTIN_OPT(bool, bool)
+TZ_OPT_FWD(bool) TZ_OPT_BODY(bool, bool) TZ_OPT_PROTOS(bool, bool, TZ_INLINE)
 #endif
 #ifndef TZ_DEF_opt_str
 #define TZ_FWD_opt_str
 #define TZ_DEF_opt_str
 #define TZ_PROTO_opt_str
 #define TZ_IMPL_opt_str
-TZ_BUILTIN_OPT(str, tz_str)
+TZ_OPT_FWD(str) TZ_OPT_BODY(str, tz_str) TZ_OPT_PROTOS(str, tz_str, TZ_INLINE)
 #endif
 
 #ifndef TZ_DEF_list_str
@@ -586,32 +746,32 @@ TZ_BUILTIN_OPT(str, tz_str)
 #define TZ_DEF_list_str
 #define TZ_PROTO_list_str
 #define TZ_IMPL_list_str
-TZ_LIST_DECL(str, tz_str)
-TZ_LIST_CONTAINS_PROTO(str, tz_str, )
+TZ_LIST_TYPE(str, tz_str) TZ_LIST_PROTOS(str, tz_str, TZ_INLINE)
+TZ_LIST_CONTAINS_PROTO(str, tz_str, TZ_INLINE)
 #endif
 #ifndef TZ_DEF_list_int
 #define TZ_FWD_list_int
 #define TZ_DEF_list_int
 #define TZ_PROTO_list_int
 #define TZ_IMPL_list_int
-TZ_LIST_DECL(int, int64_t)
-TZ_LIST_CONTAINS_PROTO(int, int64_t, )
+TZ_LIST_TYPE(int, int64_t) TZ_LIST_PROTOS(int, int64_t, TZ_INLINE)
+TZ_LIST_CONTAINS_PROTO(int, int64_t, TZ_INLINE)
 #endif
 #ifndef TZ_DEF_list_float
 #define TZ_FWD_list_float
 #define TZ_DEF_list_float
 #define TZ_PROTO_list_float
 #define TZ_IMPL_list_float
-TZ_LIST_DECL(float, double)
-TZ_LIST_CONTAINS_PROTO(float, double, )
+TZ_LIST_TYPE(float, double) TZ_LIST_PROTOS(float, double, TZ_INLINE)
+TZ_LIST_CONTAINS_PROTO(float, double, TZ_INLINE)
 #endif
 #ifndef TZ_DEF_list_bool
 #define TZ_FWD_list_bool
 #define TZ_DEF_list_bool
 #define TZ_PROTO_list_bool
 #define TZ_IMPL_list_bool
-TZ_LIST_DECL(bool, bool)
-TZ_LIST_CONTAINS_PROTO(bool, bool, )
+TZ_LIST_TYPE(bool, bool) TZ_LIST_PROTOS(bool, bool, TZ_INLINE)
+TZ_LIST_CONTAINS_PROTO(bool, bool, TZ_INLINE)
 #endif
 
 #ifndef TZ_DEF_opt_list_str
@@ -619,7 +779,7 @@ TZ_LIST_CONTAINS_PROTO(bool, bool, )
 #define TZ_DEF_opt_list_str
 #define TZ_PROTO_opt_list_str
 #define TZ_IMPL_opt_list_str
-TZ_BUILTIN_OPT(list_str, tz_list_str)
+TZ_OPT_FWD(list_str) TZ_OPT_BODY(list_str, tz_list_str) TZ_OPT_PROTOS(list_str, tz_list_str, TZ_INLINE)
 #endif
 
 #ifndef TZ_DEF_res_void
@@ -641,35 +801,35 @@ void tz_res_void_release(tz_res_void r);
 #define TZ_DEF_res_int
 #define TZ_PROTO_res_int
 #define TZ_IMPL_res_int
-TZ_BUILTIN_RES(int, int64_t)
+TZ_RES_FWD(int) TZ_RES_BODY(int, int64_t) TZ_RES_PROTOS(int, int64_t, TZ_INLINE)
 #endif
 #ifndef TZ_DEF_res_float
 #define TZ_FWD_res_float
 #define TZ_DEF_res_float
 #define TZ_PROTO_res_float
 #define TZ_IMPL_res_float
-TZ_BUILTIN_RES(float, double)
+TZ_RES_FWD(float) TZ_RES_BODY(float, double) TZ_RES_PROTOS(float, double, TZ_INLINE)
 #endif
 #ifndef TZ_DEF_res_bool
 #define TZ_FWD_res_bool
 #define TZ_DEF_res_bool
 #define TZ_PROTO_res_bool
 #define TZ_IMPL_res_bool
-TZ_BUILTIN_RES(bool, bool)
+TZ_RES_FWD(bool) TZ_RES_BODY(bool, bool) TZ_RES_PROTOS(bool, bool, TZ_INLINE)
 #endif
 #ifndef TZ_DEF_res_str
 #define TZ_FWD_res_str
 #define TZ_DEF_res_str
 #define TZ_PROTO_res_str
 #define TZ_IMPL_res_str
-TZ_BUILTIN_RES(str, tz_str)
+TZ_RES_FWD(str) TZ_RES_BODY(str, tz_str) TZ_RES_PROTOS(str, tz_str, TZ_INLINE)
 #endif
 #ifndef TZ_DEF_res_list_str
 #define TZ_FWD_res_list_str
 #define TZ_DEF_res_list_str
 #define TZ_PROTO_res_list_str
 #define TZ_IMPL_res_list_str
-TZ_BUILTIN_RES(list_str, tz_list_str)
+TZ_RES_FWD(list_str) TZ_RES_BODY(list_str, tz_list_str) TZ_RES_PROTOS(list_str, tz_list_str, TZ_INLINE)
 #endif
 
 #ifndef TZ_DEF_map_str_str
@@ -678,8 +838,37 @@ TZ_BUILTIN_RES(list_str, tz_list_str)
 #define TZ_PROTO_map_str_str
 #define TZ_IMPL_map_str_str
 TZ_MAP_TYPE(str_str, tz_str, tz_str)
-TZ_MAP_PROTOS(str_str, tz_str, tz_str, str, str, )
+TZ_MAP_PROTOS(str_str, tz_str, tz_str, tz_list_str, tz_list_str, tz_opt_str, TZ_INLINE)
 #endif
+
+
+/* Bodies of the builtin instantiations: static inline, so that C compilers
+   inline push/get/set on [int], [str]... like on generated instantiations. */
+#define TZ_STR_RET(x) tz_str_retain(x)
+#define TZ_STR_REL(x) tz_str_release(x)
+#define TZ_LSTR_RET(x) tz_list_str_retain(x)
+#define TZ_LSTR_REL(x) tz_list_str_release(x)
+
+TZ_OPT_IMPL(int, int64_t, TZ_NOP, TZ_NOP, TZ_INLINE)
+TZ_OPT_IMPL(float, double, TZ_NOP, TZ_NOP, TZ_INLINE)
+TZ_OPT_IMPL(bool, bool, TZ_NOP, TZ_NOP, TZ_INLINE)
+TZ_OPT_IMPL(str, tz_str, TZ_STR_RET, TZ_STR_REL, TZ_INLINE)
+TZ_LIST_IMPL(str, tz_str, TZ_STR_RET, TZ_STR_REL, TZ_INLINE)
+TZ_LIST_CONTAINS_IMPL(str, tz_str, tz_str_eq, TZ_INLINE)
+TZ_LIST_IMPL(int, int64_t, TZ_NOP, TZ_NOP, TZ_INLINE)
+TZ_LIST_CONTAINS_IMPL(int, int64_t, TZ_EQ_SCALAR, TZ_INLINE)
+TZ_LIST_IMPL(float, double, TZ_NOP, TZ_NOP, TZ_INLINE)
+TZ_LIST_CONTAINS_IMPL(float, double, TZ_EQ_SCALAR, TZ_INLINE)
+TZ_LIST_IMPL(bool, bool, TZ_NOP, TZ_NOP, TZ_INLINE)
+TZ_LIST_CONTAINS_IMPL(bool, bool, TZ_EQ_SCALAR, TZ_INLINE)
+TZ_OPT_IMPL(list_str, tz_list_str, TZ_LSTR_RET, TZ_LSTR_REL, TZ_INLINE)
+TZ_RES_IMPL(int, int64_t, TZ_NOP, TZ_NOP, TZ_INLINE)
+TZ_RES_IMPL(float, double, TZ_NOP, TZ_NOP, TZ_INLINE)
+TZ_RES_IMPL(bool, bool, TZ_NOP, TZ_NOP, TZ_INLINE)
+TZ_RES_IMPL(str, tz_str, TZ_STR_RET, TZ_STR_REL, TZ_INLINE)
+TZ_RES_IMPL(list_str, tz_list_str, TZ_LSTR_RET, TZ_LSTR_REL, TZ_INLINE)
+TZ_MAP_IMPL(str_str, tz_str, tz_str, tz_list_str, tz_list_str, tz_opt_str, tz_str_hash, tz_str_eq, TZ_STR_RET,
+            TZ_STR_REL, TZ_STR_RET, TZ_STR_REL, TZ_INLINE)
 
 /* Result helpers for C code in runtime/tz_<mod>.c. err takes ownership of msg. */
 tz_str tz_err_cstr(const char *msg);

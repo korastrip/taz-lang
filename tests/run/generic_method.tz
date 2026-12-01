@@ -1,4 +1,4 @@
-// pending: method syntax on generic structs (fn Box.get vs fn Box[T].get) not specified
+// (formerly pending; settled by the compiler)
 @imp "tz/io"
 
 struct Box[T] {

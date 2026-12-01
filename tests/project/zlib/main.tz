@@ -1,0 +1,13 @@
+// A project with a taz.toml: the C library comes from links = ["z"].
+@imp "tz/io"
+@impc "zlib.h" {
+  fn zlibVersion() -> str
+  fn crc32(crc: c_ulong, buf: str, len: c_uint) -> c_ulong
+}
+
+fn main() {
+  v = zlibVersion()
+  io.print("zlib {len(v) > 0}")
+  data = "hello"
+  io.print("crc32 {crc32(0, data, len(data))}")
+}

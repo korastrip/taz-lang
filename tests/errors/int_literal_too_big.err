@@ -1,3 +1,4 @@
-int_literal_too_big.tz:2:7: error: integer literal is too large for int
+int_literal_too_big.tz:2:7: error: integer literal is too large
       x = 9223372036854775808
           ^~~~~~~~~~~~~~~~~~~
+hint: int is a signed 64-bit integer

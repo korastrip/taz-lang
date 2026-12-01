@@ -1,0 +1,8 @@
+taz bind: skipped SAMPLE_NAME at bind/sample.h:10: #define value is not a number literal
+taz bind: skipped SAMPLE_MAX at bind/sample.h:11: function-like macro
+taz bind: note: sample_point at bind/sample.h:18: struct fields are not bound; it is an opaque type
+taz bind: skipped sample_cb at bind/sample.h:21: function pointer type
+taz bind: skipped sample_each at bind/sample.h:30: parameter cb: unknown type sample_cb
+taz bind: skipped sample_printf at bind/sample.h:31: variadic function
+taz bind: skipped sample_debug at bind/sample.h:33: global variable
+taz bind: 15 declarations bound, 6 skipped

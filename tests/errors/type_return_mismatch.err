@@ -1,3 +1,3 @@
-type_return_mismatch.tz:2:3: error: f must return int, but this is str
+type_return_mismatch.tz:2:3: error: 'f' must return int, found str
       "no"
       ^~~~

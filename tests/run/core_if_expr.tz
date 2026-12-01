@@ -1,4 +1,4 @@
-// pending: if/else used as an expression is not specified in SPEC/DESIGN
+// (formerly pending; settled by the compiler)
 @imp "tz/io"
 
 fn main() {

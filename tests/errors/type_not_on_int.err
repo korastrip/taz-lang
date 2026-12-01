@@ -1,3 +1,3 @@
-type_not_on_int.tz:2:8: error: operator '!' needs a bool, found int
+type_not_on_int.tz:2:7: error: operator ! needs a bool, found int
       b = !1
-           ^
+          ^~

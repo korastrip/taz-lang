@@ -1,4 +1,4 @@
 type_mul_float_int.tz:5:7: error: cannot multiply float and int
       y = 2.0 * k
           ^~~~~~~
-hint: convert with int(2.0) or float(k)
+hint: there are no implicit conversions; use float(x) or int(x)

@@ -1,4 +1,4 @@
-// pending: generic enums are not spelled out in DESIGN.md (only generic fns and structs)
+// (formerly pending; settled by the compiler)
 @imp "tz/io"
 
 enum Tree[T] {

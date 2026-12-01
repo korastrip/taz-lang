@@ -1,3 +1,4 @@
 err_outside_result.tz:3:12: error: err(...) can only be returned from a function that returns a result (T!)
         return err("negative")
                ^~~~~~~~~~~~~~~
+hint: declare the function to return a result, e.g. -> int!

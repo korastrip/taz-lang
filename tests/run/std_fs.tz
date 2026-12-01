@@ -1,4 +1,4 @@
-// pending: stdlib module not yet checked by the compiler
+// (formerly pending; settled by the compiler)
 @imp "tz/io"
 @imp "tz/fs"
 @imp "tz/string"

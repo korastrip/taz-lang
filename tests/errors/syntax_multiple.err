@@ -4,6 +4,7 @@ syntax_multiple.tz:2:11: error: expected an expression, found '*'
 syntax_multiple.tz:4:7: error: expected an expression, found ')'
       c = ) 4
           ^
-syntax_multiple.tz:5:9: error: expected the end of the line, found '5'
+syntax_multiple.tz:5:9: error: expected a newline after the statement, found number '5'
       d = 5 5
             ^
+hint: put each statement on its own line

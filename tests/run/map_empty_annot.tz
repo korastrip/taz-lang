@@ -1,4 +1,4 @@
-// pending: map literal, indexing and len semantics not fixed in DESIGN.md
+// (formerly pending; settled by the compiler)
 @imp "tz/io"
 
 fn main() {

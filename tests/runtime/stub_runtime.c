@@ -71,6 +71,13 @@ void tz_free(void *p) {
     }
 }
 
+size_t tz_size_mul(int64_t n, size_t size) {
+    if (n < 0 || (size != 0 && (uint64_t)n > (uint64_t)SIZE_MAX / size)) {
+        tz_panic("stub", 0, "out of memory");
+    }
+    return (size_t)n * size;
+}
+
 tz_str tz_str_lit(const char *s, int64_t len) {
     tz_str r;
     r.ptr = s;
@@ -130,13 +137,6 @@ int64_t tz_str_cmp(tz_str a, tz_str b) {
         return c < 0 ? -1 : 1;
     }
     return a.len < b.len ? -1 : (a.len > b.len ? 1 : 0);
-}
-
-int64_t tz_str_byte(tz_str s, int64_t i, const char *file, int64_t line) {
-    if (i < 0 || i >= s.len) {
-        tz_panic(file, line, "string index out of range");
-    }
-    return (int64_t)(unsigned char)s.ptr[i];
 }
 
 tz_str tz_str_slice(tz_str s, int64_t start, int64_t end, const char *file, int64_t line) {
@@ -220,61 +220,8 @@ tz_str tz_strbuf_finish(tz_strbuf *b) {
     return r;
 }
 
-#define STUB_LIST(M, T, RETAIN, RELEASE)                                                  \
-    tz_list_##M tz_list_##M##_new(void) {                                                 \
-        tz_list_##M l = (tz_list_##M)tz_alloc(sizeof *l);                                 \
-        l->rc = 1;                                                                        \
-        l->len = 0;                                                                       \
-        l->cap = 0;                                                                       \
-        l->data = NULL;                                                                   \
-        return l;                                                                         \
-    }                                                                                     \
-    int64_t tz_list_##M##_len(tz_list_##M l) {                                            \
-        return l->len;                                                                    \
-    }                                                                                     \
-    T tz_list_##M##_get(tz_list_##M l, int64_t i, const char *file, int64_t line) {       \
-        if (i < 0 || i >= l->len) {                                                       \
-            tz_panic(file, line, "list index out of range");                              \
-        }                                                                                 \
-        return l->data[i];                                                                \
-    }                                                                                     \
-    void tz_list_##M##_set(tz_list_##M l, int64_t i, T v, const char *file, int64_t line) { \
-        if (i < 0 || i >= l->len) {                                                       \
-            tz_panic(file, line, "list index out of range");                              \
-        }                                                                                 \
-        RETAIN(v);                                                                        \
-        RELEASE(l->data[i]);                                                              \
-        l->data[i] = v;                                                                   \
-    }                                                                                     \
-    void tz_list_##M##_push(tz_list_##M l, T v) {                                         \
-        if (l->len == l->cap) {                                                           \
-            l->cap = l->cap < 4 ? 4 : l->cap * 2;                                         \
-            l->data = (T *)tz_realloc(l->data, sizeof(T) * (size_t)l->cap);               \
-        }                                                                                 \
-        RETAIN(v);                                                                        \
-        l->data[l->len++] = v;                                                            \
-    }                                                                                     \
-    void tz_list_##M##_retain(tz_list_##M l) {                                            \
-        l->rc++;                                                                          \
-    }                                                                                     \
-    void tz_list_##M##_release(tz_list_##M l) {                                           \
-        int64_t i;                                                                        \
-        if (--l->rc > 0) {                                                                \
-            return;                                                                       \
-        }                                                                                 \
-        for (i = 0; i < l->len; i++) {                                                   \
-            RELEASE(l->data[i]);                                                          \
-        }                                                                                 \
-        tz_free(l->data);                                                                 \
-        tz_free(l);                                                                       \
-    }
-
-#define STUB_NOP(x) (void)(x)
-
-STUB_LIST(str, tz_str, tz_str_retain, tz_str_release)
-STUB_LIST(int, int64_t, STUB_NOP, STUB_NOP)
-STUB_LIST(float, double, STUB_NOP, STUB_NOP)
-STUB_LIST(bool, bool, STUB_NOP, STUB_NOP)
+/* Lists, options and results are static inline in tz_runtime.h; their
+   allocations still go through tz_alloc above, so the leak counter sees them. */
 
 tz_res_void tz_res_void_ok(void) {
     tz_res_void r;

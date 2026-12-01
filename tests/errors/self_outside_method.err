@@ -1,0 +1,4 @@
+self_outside_method.tz:1:6: error: 'self' is only allowed as the first parameter of a method
+    fn f(self) -> int {
+         ^~~~
+hint: declare a method as fn Type.name(self)
