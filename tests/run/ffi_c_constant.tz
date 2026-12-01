@@ -1,0 +1,7 @@
+// pending: how @impc exposes C constants not decided
+@imp "tz/io"
+@impc "stdint.h"
+
+fn main() {
+  io.print("{INT64_MAX}")
+}

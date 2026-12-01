@@ -1,0 +1,6 @@
+@imp "./b"
+@imp "./c"
+
+pub fn run() -> int {
+  b.value() + c.value()
+}

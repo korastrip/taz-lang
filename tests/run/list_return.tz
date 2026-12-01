@@ -1,0 +1,19 @@
+@imp "tz/io"
+
+fn squares(n: int) -> [int] {
+  out: [int] = []
+  for (i in 1...n) {
+    out.push(i * i)
+  }
+  out
+}
+
+fn main() {
+  s = squares(5)
+  line = ""
+  for (x in s) {
+    line = line + "{x} "
+  }
+  io.print(line)
+  io.print("{len(squares(0))}")
+}

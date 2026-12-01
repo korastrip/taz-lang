@@ -1,0 +1,35 @@
+// pending: stdlib module not yet checked by the compiler
+@imp "tz/io"
+@imp "tz/sqlite"
+
+fn main() -> void! {
+  db = try sqlite.open(":memory:")
+  try db.exec("CREATE TABLE users(id INTEGER PRIMARY KEY, nom TEXT, score REAL);\nINSERT INTO users(nom, score) VALUES ('Zoé', 1.5), ('Max', NULL)")
+  n = try db.execwith("INSERT INTO users(nom, score) VALUES (?, ?)", [sqlite.Value.text("Ali"), sqlite.Value.float(3.25)])
+  io.print("inserted {n}, last id {db.lastid()}")
+  for (row in try db.query("SELECT nom FROM users")) {
+    io.print(row.str("nom"))
+  }
+  rows = try db.querywith("SELECT id, nom, score, 7 AS seven FROM users WHERE id >= ? ORDER BY id", [sqlite.Value.int(2)])
+  for (r in rows) {
+    io.print("{r.int("id")} {r.str("nom")} {r.isnull("score")} {int(r.float("score") * 100.0)} {r.str("seven")}")
+  }
+  try db.execwith("UPDATE users SET score = ? WHERE nom = ?", [sqlite.Value.null, sqlite.Value.text("Ali")])
+  io.print("changes {db.changes()}")
+  match (db.query("SELECT * FROM nope")) {
+    ok(r) => io.print("unexpected")
+    err(e) => io.print(e)
+  }
+  match (db.query("SELECT 1; SELECT 2")) {
+    ok(r) => io.print("unexpected")
+    err(e) => io.print(e)
+  }
+  match (db.execwith("SELECT ?", [sqlite.Value.int(1), sqlite.Value.int(2)])) {
+    ok(r) => io.print("unexpected")
+    err(e) => io.print(e)
+  }
+  match (sqlite.open("std_sqlite_missing_dir/x.db")) {
+    ok(d) => io.print("unexpected")
+    err(e) => io.print(e)
+  }
+}

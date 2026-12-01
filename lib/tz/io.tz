@@ -1,0 +1,27 @@
+// tz/io: standard input and output.
+
+pub extern fn write(s: str) -> void
+pub extern fn ewrite(s: str) -> void
+pub extern fn flush() -> void
+pub extern fn readline() -> str!
+pub extern fn readall() -> str!
+
+pub fn print(s: str) {
+  write(s)
+  write("\n")
+}
+
+pub fn eprint(s: str) {
+  ewrite(s)
+  ewrite("\n")
+}
+
+// Prints prompt, then reads one line without its newline; none at the end of input.
+pub fn input(prompt: str) -> str? {
+  write(prompt)
+  flush()
+  match (readline()) {
+    ok(line) => line
+    err(e) => none
+  }
+}

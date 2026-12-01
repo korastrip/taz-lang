@@ -1,0 +1,11 @@
+2: first|second arg
+missing
+valeur é
+missing
+setenv A=B: invalid variable name
+code 3 out [out] err [err]
+run taz-no-such-command: no such file or directory
+sh: hello 0
+cwd ends with run: true
+name known: true
+bye

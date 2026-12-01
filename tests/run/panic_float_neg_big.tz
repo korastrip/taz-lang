@@ -1,0 +1,7 @@
+@imp "tz/io"
+
+fn main() {
+  x = -1.0e19
+  n = int(x)
+  io.print("after {n}")
+}

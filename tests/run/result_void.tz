@@ -1,0 +1,17 @@
+@imp "tz/io"
+
+fn validate(x: int) -> void! {
+  if (x < 0) {
+    return err("negative")
+  }
+  io.print("valid {x}")
+}
+
+fn main() {
+  for (x in [3, -1]) {
+    match (validate(x)) {
+      ok(_) => io.print("ok")
+      err(e) => io.print("error: {e}")
+    }
+  }
+}

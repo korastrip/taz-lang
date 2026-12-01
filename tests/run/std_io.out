@@ -1,0 +1,8 @@
+name? hello Alice
+[second line]
+[]
+rest=[rest 1
+rest 2]
+readline: end of input
+again? true
+no newline

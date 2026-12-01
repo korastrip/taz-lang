@@ -1,0 +1,10 @@
+@imp "tz/io"
+@imp "./mod_types/geo"
+
+fn main() {
+  p = geo.origin()
+  p = p.moved(geo.Dir.north).moved(geo.Dir.north)
+  q = geo.Point{x: 5, y: 5}
+  q = q.moved(geo.Dir.south)
+  io.print("{p.x} {p.y} {q.x} {q.y}")
+}

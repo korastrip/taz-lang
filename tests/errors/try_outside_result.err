@@ -1,0 +1,4 @@
+try_outside_result.tz:6:7: error: 'try' can only be used in a function that returns a result (T!)
+      x = try f()
+          ^~~~~~~
+hint: handle the error with match, or make the function return a result

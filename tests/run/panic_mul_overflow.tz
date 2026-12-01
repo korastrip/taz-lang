@@ -1,0 +1,10 @@
+@imp "tz/io"
+
+fn grow(x: int) -> int {
+  x * 3037000500
+}
+
+fn main() {
+  io.print("{grow(3037000499)}")
+  io.print("{grow(3037000500)}")
+}

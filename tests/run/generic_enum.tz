@@ -1,0 +1,21 @@
+// pending: generic enums are not spelled out in DESIGN.md (only generic fns and structs)
+@imp "tz/io"
+
+enum Tree[T] {
+  leaf
+  node(v: T)
+}
+
+fn Tree.show(self) -> str {
+  match (self) {
+    .leaf => "leaf"
+    .node(v) => "node {v}"
+  }
+}
+
+fn main() {
+  a: Tree[int] = Tree.node(1)
+  b: Tree[str] = Tree.leaf
+  io.print(a.show())
+  io.print(b.show())
+}

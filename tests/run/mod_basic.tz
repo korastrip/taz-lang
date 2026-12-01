@@ -1,0 +1,7 @@
+@imp "tz/io"
+@imp "./mod_basic/util"
+
+fn main() {
+  io.print("{util.double(21)}")
+  io.print(util.greet("taz"))
+}

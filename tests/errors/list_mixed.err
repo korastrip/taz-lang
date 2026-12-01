@@ -1,0 +1,3 @@
+list_mixed.tz:2:14: error: list elements must all have the same type: expected int, found str
+      nums = [1, "deux"]
+                 ^~~~~~

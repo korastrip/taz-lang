@@ -1,0 +1,18 @@
+@imp "tz/io"
+
+fn count_byte(s: str, b: int) -> int {
+  n = 0
+  for (i in 0..<len(s)) {
+    if (s[i] == b) {
+      n += 1
+    }
+  }
+  n
+}
+
+fn main() {
+  a = count_byte("banana", 97)
+  b = count_byte("", 97)
+  io.print("{a}")
+  io.print("{b}")
+}

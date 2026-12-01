@@ -1,0 +1,11 @@
+pub fn double(x: int) -> int {
+  helper(x) * 2
+}
+
+pub fn greet(name: str) -> str {
+  "hi {name}"
+}
+
+fn helper(x: int) -> int {
+  x
+}

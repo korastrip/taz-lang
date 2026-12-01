@@ -1,0 +1,16 @@
+@imp "tz/io"
+
+fn main() {
+  total = 0
+  lines = 0
+  while (true) {
+    match (io.input()) {
+      none => break
+      line => {
+        lines += 1
+        total += len(line)
+      }
+    }
+  }
+  io.print("{lines} lines, {total} bytes")
+}

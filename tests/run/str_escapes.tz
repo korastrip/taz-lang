@@ -1,0 +1,12 @@
+@imp "tz/io"
+
+fn main() {
+  io.print("a\tb")
+  io.print("back\\slash")
+  io.print("say \"hi\"")
+  io.print("two\nlines")
+  io.print("\u{e9}t\u{e9} \u{2603} \u{1F600}")
+  e = "\u{e9}"
+  io.print("{len(e)}")
+  io.print("cr[\r]")
+}

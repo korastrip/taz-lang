@@ -1,0 +1,17 @@
+@imp "tz/io"
+
+fn words() -> [[str]] {
+  [["a", "b"], ["c"]]
+}
+
+fn main() {
+  w = words()
+  w[1].push("d")
+  for (group in w) {
+    s = ""
+    for (x in group) {
+      s = s + x
+    }
+    io.print(s)
+  }
+}

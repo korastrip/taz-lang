@@ -1,0 +1,7 @@
+fn f(x: int) -> int {
+  "no"
+}
+
+fn main() {
+  y = f(1)
+}

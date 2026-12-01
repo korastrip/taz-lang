@@ -1,0 +1,725 @@
+// tz/json: JSON values, parsing and serialization. Objects keep their keys in
+// order (a repeated key keeps its first position and its last value).
+
+@imp "tz/string"
+
+pub enum Json {
+  null
+  bool(v: bool)
+  int(v: int)
+  num(v: float)
+  str(v: str)
+  arr(v: [Json])
+  obj(keys: [str], vals: [Json])
+}
+
+extern fn fmtnum(x: float) -> str
+
+// ---------- building ----------
+
+pub fn object() -> Json {
+  keys: [str] = []
+  vals: [Json] = []
+  Json.obj(keys, vals)
+}
+
+pub fn array() -> Json {
+  items: [Json] = []
+  Json.arr(items)
+}
+
+pub fn strs(l: [str]) -> Json {
+  items: [Json] = []
+  for (x in l) {
+    items.push(Json.str(x))
+  }
+  Json.arr(items)
+}
+
+pub fn ints(l: [int]) -> Json {
+  items: [Json] = []
+  for (x in l) {
+    items.push(Json.int(x))
+  }
+  Json.arr(items)
+}
+
+pub fn nums(l: [float]) -> Json {
+  items: [Json] = []
+  for (x in l) {
+    items.push(Json.num(x))
+  }
+  Json.arr(items)
+}
+
+// An object from a map, keys sorted bytewise so the output is deterministic.
+pub fn frommap(m: {str: Json}) -> Json {
+  keys = sorted(m.keys())
+  vals: [Json] = []
+  for (k in keys) {
+    vals.push(m[k])
+  }
+  Json.obj(keys, vals)
+}
+
+// Sets key in an object (in place); panics if j is not an object.
+pub fn Json.set(self, key: str, v: Json) {
+  match (self) {
+    Json.obj(keys, vals) => {
+      i = 0
+      while (i < len(keys)) {
+        if (keys[i] == key) {
+          vals[i] = v
+          return
+        }
+        i += 1
+      }
+      keys.push(key)
+      vals.push(v)
+    }
+    _ => panic("json: set on a value that is not an object")
+  }
+}
+
+// Appends to an array (in place); panics if j is not an array.
+pub fn Json.add(self, v: Json) {
+  match (self) {
+    Json.arr(items) => items.push(v)
+    _ => panic("json: add on a value that is not an array")
+  }
+}
+
+// ---------- reading ----------
+
+pub fn Json.get(self, key: str) -> Json? {
+  match (self) {
+    Json.obj(keys, vals) => {
+      i = 0
+      while (i < len(keys)) {
+        if (keys[i] == key) {
+          return vals[i]
+        }
+        i += 1
+      }
+    }
+    _ => {}
+  }
+  none
+}
+
+pub fn Json.at(self, i: int) -> Json? {
+  match (self) {
+    Json.arr(items) => {
+      if (i >= 0 && i < len(items)) {
+        return items[i]
+      }
+    }
+    _ => {}
+  }
+  none
+}
+
+// Number of elements of an array or keys of an object, 0 otherwise.
+pub fn Json.size(self) -> int {
+  match (self) {
+    Json.arr(items) => len(items)
+    Json.obj(keys, vals) => len(keys)
+    _ => 0
+  }
+}
+
+// Keys of an object (a copy), [] otherwise.
+pub fn Json.keys(self) -> [str] {
+  out: [str] = []
+  match (self) {
+    Json.obj(keys, vals) => {
+      for (k in keys) {
+        out.push(k)
+      }
+    }
+    _ => {}
+  }
+  out
+}
+
+pub fn Json.isnull(self) -> bool {
+  match (self) {
+    Json.null => true
+    _ => false
+  }
+}
+
+pub fn Json.asbool(self) -> bool? {
+  match (self) {
+    Json.bool(v) => {
+      return v
+    }
+    _ => {}
+  }
+  none
+}
+
+// An int, or a float with an integral value in range.
+pub fn Json.asint(self) -> int? {
+  match (self) {
+    Json.int(v) => {
+      return v
+    }
+    Json.num(v) => {
+      if (v >= -9223372036854775808.0 && v < 9223372036854775808.0) {
+        i = int(v)
+        if (float(i) == v) {
+          return i
+        }
+      }
+    }
+    _ => {}
+  }
+  none
+}
+
+pub fn Json.asnum(self) -> float? {
+  match (self) {
+    Json.int(v) => {
+      return float(v)
+    }
+    Json.num(v) => {
+      return v
+    }
+    _ => {}
+  }
+  none
+}
+
+pub fn Json.asstr(self) -> str? {
+  match (self) {
+    Json.str(v) => {
+      return v
+    }
+    _ => {}
+  }
+  none
+}
+
+// The elements of an array (shared, not copied).
+pub fn Json.aslist(self) -> [Json]? {
+  match (self) {
+    Json.arr(items) => {
+      return items
+    }
+    _ => {}
+  }
+  none
+}
+
+// An object as a map (a copy).
+pub fn Json.asmap(self) -> {str: Json}? {
+  match (self) {
+    Json.obj(keys, vals) => {
+      m: {str: Json} = {}
+      i = 0
+      while (i < len(keys)) {
+        m[keys[i]] = vals[i]
+        i += 1
+      }
+      return m
+    }
+    _ => {}
+  }
+  none
+}
+
+// An array whose elements are all strings, as [str].
+pub fn Json.strs(self) -> [str]? {
+  match (self) {
+    Json.arr(items) => {
+      out: [str] = []
+      for (x in items) {
+        match (x) {
+          Json.str(v) => out.push(v)
+          _ => {
+            return none
+          }
+        }
+      }
+      return out
+    }
+    _ => {}
+  }
+  none
+}
+
+// ---------- parsing ----------
+
+pub fn parse(s: str) -> Json! {
+  pos = [0]
+  v = try value(s, pos, 0)
+  skipws(s, pos)
+  if (pos[0] < len(s)) {
+    return err(fail(s, pos[0], "unexpected character after the value"))
+  }
+  v
+}
+
+fn fail(s: str, at: int, msg: str) -> str {
+  line = 1
+  col = 1
+  i = 0
+  while (i < at && i < len(s)) {
+    if (s[i] == 10) {
+      line += 1
+      col = 1
+    } else {
+      col += 1
+    }
+    i += 1
+  }
+  "json: {msg} at line {line}, column {col}"
+}
+
+fn skipws(s: str, pos: [int]) {
+  i = pos[0]
+  while (i < len(s) && (s[i] == 32 || s[i] == 9 || s[i] == 10 || s[i] == 13)) {
+    i += 1
+  }
+  pos[0] = i
+}
+
+fn digit(c: int) -> bool {
+  c >= 48 && c <= 57
+}
+
+fn word(s: str, i: int, w: str) -> bool {
+  if (i + len(w) > len(s)) {
+    return false
+  }
+  k = 0
+  while (k < len(w)) {
+    if (s[i + k] != w[k]) {
+      return false
+    }
+    k += 1
+  }
+  true
+}
+
+fn value(s: str, pos: [int], depth: int) -> Json! {
+  if (depth > 512) {
+    return err(fail(s, pos[0], "nesting too deep"))
+  }
+  skipws(s, pos)
+  i = pos[0]
+  if (i >= len(s)) {
+    return err(fail(s, i, "unexpected end of input"))
+  }
+  c = s[i]
+  if (c == 123) {
+    return pobj(s, pos, depth)
+  }
+  if (c == 91) {
+    return parr(s, pos, depth)
+  }
+  if (c == 34) {
+    return Json.str(try pstr(s, pos))
+  }
+  if (c == 45 || digit(c)) {
+    return pnum(s, pos)
+  }
+  if (word(s, i, "true")) {
+    pos[0] = i + 4
+    return Json.bool(true)
+  }
+  if (word(s, i, "false")) {
+    pos[0] = i + 5
+    return Json.bool(false)
+  }
+  if (word(s, i, "null")) {
+    pos[0] = i + 4
+    return Json.null
+  }
+  err(fail(s, i, "unexpected character"))
+}
+
+fn parr(s: str, pos: [int], depth: int) -> Json! {
+  items: [Json] = []
+  pos[0] = pos[0] + 1
+  skipws(s, pos)
+  if (pos[0] < len(s) && s[pos[0]] == 93) {
+    pos[0] = pos[0] + 1
+    return Json.arr(items)
+  }
+  while (true) {
+    items.push(try value(s, pos, depth + 1))
+    skipws(s, pos)
+    i = pos[0]
+    if (i >= len(s)) {
+      return err(fail(s, i, "unexpected end of input in array"))
+    }
+    pos[0] = i + 1
+    if (s[i] == 93) {
+      break
+    }
+    if (s[i] != 44) {
+      return err(fail(s, i, "expected ',' or ']'"))
+    }
+  }
+  Json.arr(items)
+}
+
+fn pobj(s: str, pos: [int], depth: int) -> Json! {
+  keys: [str] = []
+  vals: [Json] = []
+  seen: {str: int} = {}
+  pos[0] = pos[0] + 1
+  skipws(s, pos)
+  if (pos[0] < len(s) && s[pos[0]] == 125) {
+    pos[0] = pos[0] + 1
+    return Json.obj(keys, vals)
+  }
+  while (true) {
+    skipws(s, pos)
+    i = pos[0]
+    if (i >= len(s) || s[i] != 34) {
+      return err(fail(s, i, "expected a string key"))
+    }
+    k = try pstr(s, pos)
+    skipws(s, pos)
+    i = pos[0]
+    if (i >= len(s) || s[i] != 58) {
+      return err(fail(s, i, "expected ':'"))
+    }
+    pos[0] = i + 1
+    v = try value(s, pos, depth + 1)
+    if (seen.has(k)) {
+      vals[seen[k]] = v
+    } else {
+      seen[k] = len(keys)
+      keys.push(k)
+      vals.push(v)
+    }
+    skipws(s, pos)
+    i = pos[0]
+    if (i >= len(s)) {
+      return err(fail(s, i, "unexpected end of input in object"))
+    }
+    pos[0] = i + 1
+    if (s[i] == 125) {
+      break
+    }
+    if (s[i] != 44) {
+      return err(fail(s, i, "expected ',' or '\}'"))
+    }
+  }
+  Json.obj(keys, vals)
+}
+
+fn hex4(s: str, i: int) -> int! {
+  if (i + 4 > len(s)) {
+    return err(fail(s, i, "invalid \\u escape"))
+  }
+  v = 0
+  k = 0
+  while (k < 4) {
+    c = s[i + k]
+    d = -1
+    if (c >= 48 && c <= 57) {
+      d = c - 48
+    } else if (c >= 97 && c <= 102) {
+      d = c - 87
+    } else if (c >= 65 && c <= 70) {
+      d = c - 55
+    }
+    if (d < 0) {
+      return err(fail(s, i + k, "invalid \\u escape"))
+    }
+    v = v * 16 + d
+    k += 1
+  }
+  v
+}
+
+fn pstr(s: str, pos: [int]) -> str! {
+  i = pos[0] + 1
+  start = i
+  parts: [str] = []
+  while (true) {
+    if (i >= len(s)) {
+      return err(fail(s, i, "unterminated string"))
+    }
+    c = s[i]
+    if (c == 34) {
+      break
+    }
+    if (c < 32) {
+      return err(fail(s, i, "control character in string"))
+    }
+    if (c != 92) {
+      i += 1
+      continue
+    }
+    if (i > start) {
+      parts.push(s.slice(start, i))
+    }
+    if (i + 1 >= len(s)) {
+      return err(fail(s, i, "unterminated string"))
+    }
+    e = s[i + 1]
+    i += 2
+    if (e == 34) {
+      parts.push("\"")
+    } else if (e == 92) {
+      parts.push("\\")
+    } else if (e == 47) {
+      parts.push("/")
+    } else if (e == 98) {
+      parts.push(string.fromcode(8))
+    } else if (e == 102) {
+      parts.push(string.fromcode(12))
+    } else if (e == 110) {
+      parts.push("\n")
+    } else if (e == 114) {
+      parts.push("\r")
+    } else if (e == 116) {
+      parts.push("\t")
+    } else if (e == 117) {
+      cp = try hex4(s, i)
+      i += 4
+      if (cp >= 0xD800 && cp <= 0xDBFF && i + 6 <= len(s) && s[i] == 92 && s[i + 1] == 117) {
+        lo = try hex4(s, i + 2)
+        if (lo >= 0xDC00 && lo <= 0xDFFF) {
+          cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00)
+          i += 6
+        }
+      }
+      parts.push(string.fromcode(cp))
+    } else {
+      return err(fail(s, i - 1, "invalid escape"))
+    }
+    start = i
+  }
+  pos[0] = i + 1
+  if (len(parts) == 0) {
+    return s.slice(start, i)
+  }
+  if (i > start) {
+    parts.push(s.slice(start, i))
+  }
+  string.join(parts, "")
+}
+
+fn pnum(s: str, pos: [int]) -> Json! {
+  start = pos[0]
+  i = start
+  n = len(s)
+  if (s[i] == 45) {
+    i += 1
+  }
+  if (i >= n || !digit(s[i])) {
+    return err(fail(s, i, "invalid number"))
+  }
+  if (s[i] == 48) {
+    i += 1
+  } else {
+    while (i < n && digit(s[i])) {
+      i += 1
+    }
+  }
+  integral = true
+  if (i < n && s[i] == 46) {
+    integral = false
+    i += 1
+    if (i >= n || !digit(s[i])) {
+      return err(fail(s, i, "invalid number"))
+    }
+    while (i < n && digit(s[i])) {
+      i += 1
+    }
+  }
+  if (i < n && (s[i] == 101 || s[i] == 69)) {
+    integral = false
+    i += 1
+    if (i < n && (s[i] == 43 || s[i] == 45)) {
+      i += 1
+    }
+    if (i >= n || !digit(s[i])) {
+      return err(fail(s, i, "invalid number"))
+    }
+    while (i < n && digit(s[i])) {
+      i += 1
+    }
+  }
+  pos[0] = i
+  text = s.slice(start, i)
+  if (integral) {
+    r = string.parseint(text)
+    if (r.is_ok()) {
+      return Json.int(r.unwrap())
+    }
+  }
+  f = string.parsefloat(text)
+  if (f.is_err()) {
+    return err(fail(s, start, "number out of range"))
+  }
+  Json.num(f.unwrap())
+}
+
+// ---------- serialization ----------
+
+// Compact JSON text.
+pub fn dump(j: Json) -> str {
+  out: [str] = []
+  emit(j, out, "", "")
+  string.join(out, "")
+}
+
+// JSON text indented with two spaces.
+pub fn pretty(j: Json) -> str {
+  out: [str] = []
+  emit(j, out, "  ", "")
+  string.join(out, "")
+}
+
+fn emit(j: Json, out: [str], unit: str, cur: str) -> void {
+  match (j) {
+    Json.null => out.push("null")
+    Json.bool(v) => out.push(if (v) { "true" } else { "false" })
+    Json.int(v) => out.push("{v}")
+    Json.num(v) => out.push(fmtnum(v))
+    Json.str(v) => quote(v, out)
+    Json.arr(items) => {
+      if (len(items) == 0) {
+        out.push("[]")
+        return
+      }
+      inner = "{cur}{unit}"
+      out.push("[")
+      i = 0
+      while (i < len(items)) {
+        if (i > 0) {
+          out.push(",")
+        }
+        if (len(unit) > 0) {
+          out.push("\n{inner}")
+        }
+        emit(items[i], out, unit, inner)
+        i += 1
+      }
+      if (len(unit) > 0) {
+        out.push("\n{cur}")
+      }
+      out.push("]")
+    }
+    Json.obj(keys, vals) => {
+      if (len(keys) == 0) {
+        out.push("\{\}")
+        return
+      }
+      inner = "{cur}{unit}"
+      out.push("\{")
+      i = 0
+      while (i < len(keys)) {
+        if (i > 0) {
+          out.push(",")
+        }
+        if (len(unit) > 0) {
+          out.push("\n{inner}")
+        }
+        quote(keys[i], out)
+        out.push(if (len(unit) > 0) { ": " } else { ":" })
+        emit(vals[i], out, unit, inner)
+        i += 1
+      }
+      if (len(unit) > 0) {
+        out.push("\n{cur}")
+      }
+      out.push("\}")
+    }
+  }
+}
+
+fn quote(s: str, out: [str]) {
+  out.push("\"")
+  start = 0
+  i = 0
+  while (i < len(s)) {
+    c = s[i]
+    if (c == 34 || c == 92 || c < 32) {
+      if (i > start) {
+        out.push(s.slice(start, i))
+      }
+      out.push(escape(c))
+      start = i + 1
+    }
+    i += 1
+  }
+  if (start == 0) {
+    out.push(s)
+  } else if (start < len(s)) {
+    out.push(s.slice(start, len(s)))
+  }
+  out.push("\"")
+}
+
+fn escape(c: int) -> str {
+  if (c == 34) {
+    return "\\\""
+  }
+  if (c == 92) {
+    return "\\\\"
+  }
+  if (c == 10) {
+    return "\\n"
+  }
+  if (c == 13) {
+    return "\\r"
+  }
+  if (c == 9) {
+    return "\\t"
+  }
+  if (c == 8) {
+    return "\\b"
+  }
+  if (c == 12) {
+    return "\\f"
+  }
+  hex = "0123456789abcdef"
+  "\\u00{hex.slice(c / 16, c / 16 + 1)}{hex.slice(c % 16, c % 16 + 1)}"
+}
+
+// Bottom-up merge sort of strings (bytewise order).
+fn sorted(l: [str]) -> [str] {
+  a: [str] = []
+  b: [str] = []
+  for (x in l) {
+    a.push(x)
+    b.push(x)
+  }
+  n = len(a)
+  width = 1
+  while (width < n) {
+    lo = 0
+    while (lo < n) {
+      mid = if (lo + width < n) { lo + width } else { n }
+      hi = if (lo + 2 * width < n) { lo + 2 * width } else { n }
+      i = lo
+      j = mid
+      k = lo
+      while (k < hi) {
+        if (i < mid && (j >= hi || a[i] <= a[j])) {
+          b[k] = a[i]
+          i += 1
+        } else {
+          b[k] = a[j]
+          j += 1
+        }
+        k += 1
+      }
+      lo = hi
+    }
+    t = a
+    a = b
+    b = t
+    width *= 2
+  }
+  a
+}

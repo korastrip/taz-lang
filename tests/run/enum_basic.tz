@@ -1,0 +1,24 @@
+@imp "tz/io"
+
+enum Color {
+  red
+  green
+  blue
+}
+
+fn name(c: Color) -> str {
+  match (c) {
+    Color.red => "red"
+    .green => "green"
+    .blue => "blue"
+  }
+}
+
+fn main() {
+  for (c in [Color.blue, Color.red, Color.green]) {
+    io.print(name(c))
+  }
+  c = Color.red
+  c = Color.green
+  io.print(name(c))
+}

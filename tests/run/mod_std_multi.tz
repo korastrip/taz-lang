@@ -1,0 +1,8 @@
+@imp "tz/io"
+@imp "tz/string"
+
+fn main() {
+  a = string.prefix("taz.tz", "taz")
+  b = string.suffix("taz.tz", ".py")
+  io.print("{a} {b}")
+}

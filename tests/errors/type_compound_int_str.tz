@@ -1,0 +1,4 @@
+fn main() {
+  total = 0
+  total += "x"
+}

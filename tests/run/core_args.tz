@@ -1,0 +1,10 @@
+@imp "tz/io"
+@imp "tz/os"
+
+fn main() {
+  args = os.args()
+  io.print("{len(args)}")
+  for (a in args) {
+    io.print("[{a}]")
+  }
+}

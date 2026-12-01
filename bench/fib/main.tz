@@ -1,0 +1,14 @@
+@imp "tz/io"
+
+// Recursive calls: fib(36), about 48 million calls, one checked add each.
+
+fn fib(n: int) -> int {
+  if (n < 2) {
+    return n
+  }
+  fib(n - 1) + fib(n - 2)
+}
+
+fn main() {
+  io.print("{fib(36)}")
+}

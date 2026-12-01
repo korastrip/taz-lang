@@ -1,0 +1,11 @@
+// pending: map iteration (order and syntax) not fixed in DESIGN.md
+@imp "tz/io"
+
+fn main() {
+  m = {"x": 1, "y": 2, "z": 3}
+  total = 0
+  for (k in m) {
+    total += len(k)
+  }
+  io.print("{total}")
+}

@@ -1,0 +1,21 @@
+@imp "tz/io"
+
+struct User {
+  name: str
+  age: int
+}
+
+fn label(u: User) -> str {
+  "{u.name} ({u.age})"
+}
+
+fn main() {
+  u = User{name: "ana", age: 31}
+  io.print(label(u))
+  u.name = "bob"
+  io.print(label(u))
+  users = [User{name: "a", age: 1}, User{name: "b", age: 2}]
+  for (x in users) {
+    io.print(label(x))
+  }
+}

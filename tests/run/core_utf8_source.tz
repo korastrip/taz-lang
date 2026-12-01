@@ -1,0 +1,8 @@
+@imp "tz/io"
+
+fn main() {
+  // UTF-8 in comments and strings is fine: é ü ☃ 日本
+  s = "été ☃"
+  io.print(s)
+  io.print("{len(s)}")
+}

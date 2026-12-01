@@ -1,0 +1,20 @@
+@imp "tz/io"
+
+struct Box[T] {
+  v: T
+}
+
+fn wrap[T](x: T) -> Box[T] {
+  Box{v: x}
+}
+
+fn unwrap[T](b: Box[T]) -> T {
+  b.v
+}
+
+fn main() {
+  a = wrap(5)
+  b = wrap("five")
+  c: Box[bool] = Box{v: false}
+  io.print("{unwrap(a)} {unwrap(b)} {c.v}")
+}

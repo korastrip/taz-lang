@@ -1,0 +1,3 @@
+unknown_type.tz:1:9: error: unknown type 'Strng'
+    fn f(x: Strng) {
+            ^~~~~

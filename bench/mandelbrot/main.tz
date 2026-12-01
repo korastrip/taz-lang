@@ -1,0 +1,33 @@
+@imp "tz/io"
+
+// Floating point: total escape iterations over a 1000x1000 Mandelbrot grid.
+// Every product is its own statement so no language fuses a multiply-add
+// (fused and unfused results can differ, which would change the checksum).
+
+fn main() {
+  w = 1000
+  h = 1000
+  maxit = 50
+  total = 0
+  for (py in 0..<h) {
+    ci = float(py) * 2.0 / float(h) - 1.0
+    for (px in 0..<w) {
+      cr = float(px) * 3.0 / float(w) - 2.0
+      zr = 0.0
+      zi = 0.0
+      zr2 = 0.0
+      zi2 = 0.0
+      i = 0
+      while (i < maxit && zr2 + zi2 <= 4.0) {
+        zri = zr * zi
+        zi = zri + zri + ci
+        zr = zr2 - zi2 + cr
+        zr2 = zr * zr
+        zi2 = zi * zi
+        i += 1
+      }
+      total += i
+    }
+  }
+  io.print("{total}")
+}

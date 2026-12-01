@@ -1,0 +1,3 @@
+circular_import.tz:2:6: error: circular import: circular_import_dir/a.tz -> circular_import_dir/b.tz -> circular_import_dir/a.tz
+    @imp "./circular_import_dir/a"
+         ^~~~~~~~~~~~~~~~~~~~~~~~~

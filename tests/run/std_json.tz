@@ -1,0 +1,56 @@
+// pending: stdlib module not yet checked by the compiler
+@imp "tz/io"
+@imp "tz/json"
+@imp "tz/string"
+
+fn main() -> void! {
+  j = try json.parse(try io.readall())
+  io.print(json.dump(j))
+  io.print(json.pretty(j))
+  io.print(j.get("name").unwrap().asstr().or("?"))
+  io.print("age {j.get("age").unwrap().asint().or(0)}")
+  io.print("tags {string.join(j.get("tags").unwrap().strs().unwrap(), "+")}")
+  io.print("missing {j.get("nope").is_none()} size {j.size()} keys {string.join(j.keys(), ",")}")
+  io.print("esc [{j.get("esc").unwrap().asstr().unwrap()}]")
+  io.print("score*2 {int(j.get("score").unwrap().asnum().unwrap() * 2.0)} asint {j.get("score").unwrap().asint().is_none()}")
+  io.print("null {j.get("none").unwrap().isnull()} bool {j.get("ok").unwrap().asbool().unwrap()}")
+
+  n = try json.parse("[0, -0, 1.5, 1e3, 2.0, 12345678901234567890, -9223372036854775808, 0.1, 1e-7, 1E+21]")
+  io.print(json.dump(n))
+  io.print("at {n.at(4).unwrap().asint().unwrap()} {n.at(99).is_none()}")
+
+  o = json.object()
+  o.set("b", json.Json.int(1))
+  o.set("a", json.strs(["x", "y"]))
+  o.set("b", json.Json.num(2.5))
+  arr = json.array()
+  arr.add(json.Json.null)
+  arr.add(json.Json.bool(false))
+  arr.add(json.ints([1, 2]))
+  o.set("c", arr)
+  o.set("d", json.object())
+  o.set("e", json.array())
+  o.set("ctl", json.Json.str("tab\tnl\nq\"bs\\ é"))
+  io.print(json.dump(o))
+  io.print(json.pretty(o))
+
+  m: {str: json.Json} = {}
+  m["zeta"] = json.Json.int(1)
+  m["alpha"] = json.Json.int(2)
+  m["mid"] = json.Json.int(3)
+  fm = json.frommap(m)
+  io.print(json.dump(fm))
+  back = fm.asmap().unwrap()
+  io.print("{len(back)} {back["mid"].asint().unwrap()}")
+
+  dup = try json.parse("\{\"k\": 1, \"j\": 2, \"k\": 3\}")
+  io.print(json.dump(dup))
+
+  bad = ["", "[1,]", "\{\"a\" 1\}", "tru", "[1] 2", "\"abc", "01", "1.", "-", "\{\"a\":1,\}", "\"\\x\"", "1e999", "[\n  1,\n  x\n]", "\"a\tb\""]
+  for (b in bad) {
+    match (json.parse(b)) {
+      ok(v) => io.print("unexpected ok: {json.dump(v)}")
+      err(e) => io.print(e)
+    }
+  }
+}

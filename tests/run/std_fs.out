@@ -1,0 +1,22 @@
+true true false
+18: line 1 / ligne 2 é
+true true false
+a note.txt
+a renamed.txt
+read std_fs_tmp/note.txt: no such file or directory
+remove std_fs_tmp/a: directory not empty
+mkdir std_fs_tmp: file exists
+list std_fs_tmp/renamed.txt: not a directory
+false
+a/b/c.txt | c.txt | a/b | .txt
+a/b/ | b | a | 
+/ | / | / | 
+ | . | . | 
+c | c | . | 
+/c | c | / | 
+a//b | b | a | 
+.bashrc | .bashrc | . | 
+x.tar.gz | x.tar.gz | . | .gz
+dir.d/file | file | dir.d | 
+.. | .. | . | 
+a/b a/b b a

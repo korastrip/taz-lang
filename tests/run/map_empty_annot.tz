@@ -1,0 +1,17 @@
+// pending: map literal, indexing and len semantics not fixed in DESIGN.md
+@imp "tz/io"
+
+fn main() {
+  counts: {str: int} = {}
+  for (w in ["a", "b", "a", "c", "a"]) {
+    match (counts[w]) {
+      none => counts[w] = 1
+      n => counts[w] = n + 1
+    }
+  }
+  io.print("{len(counts)}")
+  match (counts["a"]) {
+    none => io.print("none")
+    n => io.print("a={n}")
+  }
+}

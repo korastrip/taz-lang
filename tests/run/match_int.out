@@ -1,0 +1,7 @@
+0: zero
+5: digit
+9: digit
+10: two digits
+99: two digits
+100: other
+-3: other

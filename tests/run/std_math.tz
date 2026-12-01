@@ -1,0 +1,38 @@
+// pending: stdlib module not yet checked by the compiler
+@imp "tz/io"
+@imp "tz/math"
+
+fn opt(o: int?) -> str {
+  match (o) {
+    none => "none"
+    v => "{v}"
+  }
+}
+
+fn main() {
+  io.print("{int(math.sqrt(144.0))} {int(math.pow(2.0, 10.0))}")
+  io.print("{int(math.floor(-2.5))} {int(math.ceil(-2.5))} {int(math.round(2.5))} {int(math.round(-2.5))} {int(math.trunc(-2.7))}")
+  io.print("{int(math.pi * 1000000.0)} {int(math.e * 1000.0)}")
+  io.print("{math.abs(-5)} {math.abs(5)} {int(math.fabs(-1.5) * 2.0)}")
+  io.print("{math.min(3, 7)} {math.max(3, 7)} {math.clamp(15, 0, 10)} {math.clamp(-1, 0, 10)} {math.clamp(5, 0, 10)}")
+  io.print("{int(math.max(1.5, 2.5) * 2.0)} {math.min("pear", "apple")}")
+  io.print("{int(math.hypot(3.0, 4.0))}")
+  io.print("{math.isnan(math.nan())} {math.isnan(1.0)} {math.isinf(math.inf())} {math.isinf(-math.inf())} {math.isinf(1.0e308)}")
+  io.print("{int(math.log2(1024.0))} {int(math.round(math.log10(1000.0)))} {int(math.exp(0.0))} {int(math.log(1.0))}")
+  io.print("{int(math.round(math.sin(math.pi / 2.0) * 100.0))} {int(math.round(math.cos(math.pi) * 100.0))} {int(math.round(math.atan2(1.0, 1.0) * 4000.0))}")
+  io.print("{math.maxint} {math.minint}")
+  io.print(opt(math.checkadd(math.maxint, 1)))
+  io.print(opt(math.checkadd(math.maxint - 1, 1)))
+  io.print(opt(math.checkadd(math.minint, -1)))
+  io.print(opt(math.checksub(math.minint, 1)))
+  io.print(opt(math.checksub(0, math.minint)))
+  io.print(opt(math.checksub(-1, math.minint)))
+  io.print(opt(math.checkmul(3037000500, 3037000500)))
+  io.print(opt(math.checkmul(3037000499, 3037000499)))
+  io.print(opt(math.checkmul(-1, math.minint)))
+  io.print(opt(math.checkmul(math.minint, 1)))
+  io.print(opt(math.checkmul(-4, 5)))
+  io.print(opt(math.checkdiv(7, 0)))
+  io.print(opt(math.checkdiv(math.minint, -1)))
+  io.print(opt(math.checkdiv(-7, 2)))
+}

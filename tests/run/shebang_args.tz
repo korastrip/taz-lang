@@ -1,0 +1,9 @@
+#!/usr/bin/env taz
+@imp "tz/io"
+@imp "tz/os"
+
+fn main() {
+  for (a in os.args()) {
+    io.print(a)
+  }
+}

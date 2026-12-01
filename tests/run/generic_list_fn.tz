@@ -1,0 +1,28 @@
+@imp "tz/io"
+
+fn count[T](l: [T]) -> int {
+  n = 0
+  for (x in l) {
+    n += 1
+  }
+  n
+}
+
+fn repeat[T](x: T, n: int) -> [T] {
+  out: [T] = []
+  for (i in 0..<n) {
+    out.push(x)
+  }
+  out
+}
+
+fn main() {
+  io.print("{count([1, 2, 3])} {count(["a"])}")
+  r = repeat("ab", 3)
+  s = ""
+  for (x in r) {
+    s = s + x
+  }
+  io.print(s)
+  io.print("{count(repeat(1.5, 4))}")
+}

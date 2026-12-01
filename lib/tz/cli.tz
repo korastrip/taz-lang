@@ -1,0 +1,860 @@
+// tz/cli: command-line parsing. Typed flags (long names after one or two
+// dashes, short aliases, `=` or next-argument values), positional arguments,
+// nested subcommands, generated help and readable errors. See docs/cli.md.
+//
+// An App only holds lists and maps (reference types), so methods called on a
+// copy still define flags on the same command.
+
+@imp "tz/io"
+@imp "tz/os"
+@imp "tz/string"
+
+pub enum Kind {
+  text
+  whole
+  real
+  toggle
+  many
+}
+
+pub struct Flag {
+  name: str
+  short: str
+  kind: Kind
+  def: str
+  showdef: bool
+  help: str
+  need: bool
+}
+
+pub struct Arg {
+  name: str
+  help: str
+  need: bool
+  rest: bool
+}
+
+pub struct App {
+  name: str
+  path: str
+  about: str
+  flags: [Flag]
+  args: [Arg]
+  subs: [App]
+  up: [[Flag]]
+  meta: {str: str}
+}
+
+pub struct Matches {
+  name: str
+  help: str
+  app: App
+  vals: {str: [str]}
+  subs: [Matches]
+}
+
+// ---------------------------------------------------------------- defining
+
+pub fn app(name: str, about: str) -> App {
+  checkname(name, "command")
+  App{name: name, path: name, about: about, flags: [], args: [], subs: [], up: [], meta: {}}
+}
+
+pub fn App.version(self, v: str) {
+  self.meta["version"] = v
+}
+
+pub fn App.str(self, name: str, short: str, def: str, help: str) {
+  self.addflag(Flag{name: name, short: short, kind: Kind.text, def: def, showdef: def != "", help: help, need: false})
+}
+
+pub fn App.int(self, name: str, short: str, def: int, help: str) {
+  self.addflag(Flag{name: name, short: short, kind: Kind.whole, def: str(def), showdef: def != 0, help: help, need: false})
+}
+
+pub fn App.float(self, name: str, short: str, def: float, help: str) {
+  self.addflag(Flag{name: name, short: short, kind: Kind.real, def: str(def), showdef: def != 0.0, help: help, need: false})
+}
+
+pub fn App.bool(self, name: str, short: str, help: str) {
+  self.addflag(Flag{name: name, short: short, kind: Kind.toggle, def: "false", showdef: false, help: help, need: false})
+}
+
+pub fn App.list(self, name: str, short: str, help: str) {
+  self.addflag(Flag{name: name, short: short, kind: Kind.many, def: "", showdef: false, help: help, need: false})
+}
+
+// Makes a flag, or the rest positional, mandatory.
+pub fn App.require(self, name: str) {
+  i = 0
+  while (i < len(self.flags)) {
+    f = self.flags[i]
+    if (f.name == name) {
+      f.need = true
+      self.flags[i] = f
+      return
+    }
+    i += 1
+  }
+  i = 0
+  while (i < len(self.args)) {
+    a = self.args[i]
+    if (a.name == name && a.rest) {
+      a.need = true
+      self.args[i] = a
+      return
+    }
+    i += 1
+  }
+  panic("cli: require: {self.path} has no flag or rest argument named {name}")
+}
+
+pub fn App.arg(self, name: str, help: str) {
+  for (a in self.args) {
+    if (!a.need) {
+      panic("cli: required argument <{name}> cannot follow an optional one in {self.path}")
+    }
+  }
+  self.addarg(Arg{name: name, help: help, need: true, rest: false})
+}
+
+pub fn App.optarg(self, name: str, help: str) {
+  self.addarg(Arg{name: name, help: help, need: false, rest: false})
+}
+
+pub fn App.rest(self, name: str, help: str) {
+  self.addarg(Arg{name: name, help: help, need: false, rest: true})
+}
+
+pub fn App.sub(self, name: str, about: str) -> App {
+  checkname(name, "command")
+  if (len(self.args) > 0) {
+    panic("cli: {self.path} has positional arguments and cannot have subcommands")
+  }
+  for (s in self.subs) {
+    if (s.name == name) {
+      panic("cli: duplicate command {name} in {self.path}")
+    }
+  }
+  up: [[Flag]] = []
+  for (l in self.up) {
+    up.push(l)
+  }
+  up.push(self.flags)
+  s = App{name: name, path: "{self.path} {name}", about: about, flags: [], args: [], subs: [], up: up, meta: self.meta}
+  self.subs.push(s)
+  s
+}
+
+fn checkname(name: str, what: str) {
+  if (len(name) == 0 || name[0] == 45 || string.in(name, "=") || string.in(name, " ")) {
+    panic("cli: invalid {what} name \"{name}\"")
+  }
+}
+
+fn App.taken(self, name: str) -> bool {
+  for (f in self.flags) {
+    if (f.name == name) {
+      return true
+    }
+  }
+  for (a in self.args) {
+    if (a.name == name) {
+      return true
+    }
+  }
+  false
+}
+
+fn App.addflag(self, f: Flag) {
+  checkname(f.name, "flag")
+  if (f.name == "help" || f.name == "version" || f.short == "h") {
+    panic("cli: --help, -h and --version are reserved ({self.path})")
+  }
+  if (self.taken(f.name)) {
+    panic("cli: duplicate name {f.name} in {self.path}")
+  }
+  if (f.short != "") {
+    if (string.count(f.short) != 1 || f.short == "-" || f.short == "=") {
+      panic("cli: short alias of --{f.name} must be one character")
+    }
+    for (g in self.flags) {
+      if (g.short == f.short) {
+        panic("cli: duplicate short alias -{f.short} in {self.path}")
+      }
+    }
+  }
+  self.flags.push(f)
+}
+
+fn App.addarg(self, a: Arg) {
+  checkname(a.name, "argument")
+  if (len(self.subs) > 0) {
+    panic("cli: {self.path} has subcommands and cannot have positional arguments")
+  }
+  if (self.taken(a.name)) {
+    panic("cli: duplicate name {a.name} in {self.path}")
+  }
+  for (b in self.args) {
+    if (b.rest) {
+      panic("cli: argument <{a.name}> cannot follow the rest argument <{b.name}>")
+    }
+  }
+  self.args.push(a)
+}
+
+fn istoggle(f: Flag) -> bool {
+  match (f.kind) {
+    .toggle => true
+    _ => false
+  }
+}
+
+fn ismany(f: Flag) -> bool {
+  match (f.kind) {
+    .many => true
+    _ => false
+  }
+}
+
+fn App.versionstr(self) -> str {
+  match (self.meta["version"]) {
+    none => ""
+    v => v
+  }
+}
+
+// ---------------------------------------------------------------- parsing
+
+pub fn App.parse(self, args: [str]) -> Matches! {
+  trail: [str] = []
+  parsein(self, args, trail)
+}
+
+pub fn App.run(self) -> Matches {
+  self.runwith(os.args())
+}
+
+pub fn App.runwith(self, args: [str]) -> Matches {
+  trail: [str] = []
+  match (parsein(self, args, trail)) {
+    ok(m) => {
+      if (m.help != "") {
+        io.write(m.help)
+        os.exit(0)
+      }
+      m
+    }
+    err(e) => {
+      self.walk(trail).fail(e)
+      blank(self)
+    }
+  }
+}
+
+pub fn App.fail(self, msg: str) {
+  io.eprint("error: {msg}")
+  io.eprint(self.usage())
+  io.eprint("Run '{self.path} --help' for more information.")
+  os.exit(2)
+}
+
+fn App.walk(self, trail: [str]) -> App {
+  a = self
+  for (name in trail) {
+    for (s in a.subs) {
+      if (s.name == name) {
+        a = s
+        break
+      }
+    }
+  }
+  a
+}
+
+fn blank(a: App) -> Matches {
+  Matches{name: a.name, help: "", app: a, vals: {}, subs: []}
+}
+
+// trail receives the names of the subcommands entered, so that runwith can
+// print the usage of the command where parsing stopped.
+fn parsein(root: App, args: [str], trail: [str]) -> Matches! {
+  apps: [App] = [root]
+  ms: [Matches] = [blank(root)]
+  pos: [str] = []
+  flagsdone = false
+  i = 0
+  while (i < len(args)) {
+    a = args[i]
+    i += 1
+    cur = apps[len(apps) - 1]
+    if (!flagsdone && a == "--") {
+      flagsdone = true
+      continue
+    }
+    if (flagsdone || len(a) < 2 || a[0] != 45) {
+      if (len(cur.subs) > 0) {
+        sub = try cur.findsub(a)
+        m = blank(sub)
+        parent = ms[len(ms) - 1]
+        parent.subs.push(m)
+        apps.push(sub)
+        ms.push(m)
+        trail.push(a)
+        continue
+      }
+      pos.push(a)
+      continue
+    }
+    if (a == "-h" || a == "-help" || a == "--help") {
+      out = ms[0]
+      out.help = cur.help()
+      return out
+    }
+    if ((a == "-version" || a == "--version") && root.versionstr() != "") {
+      out = ms[0]
+      out.help = "{root.name} {root.versionstr()}\n"
+      return out
+    }
+    i = try takeflag(apps, ms, args, i, a)
+  }
+  leaf = apps[len(apps) - 1]
+  if (len(leaf.subs) > 0) {
+    return err("missing command")
+  }
+  k = 0
+  while (k < len(apps)) {
+    for (f in apps[k].flags) {
+      if (f.need && !ms[k].vals.has(f.name)) {
+        return err("missing required flag --{f.name}")
+      }
+    }
+    k += 1
+  }
+  try assign(leaf, ms[len(ms) - 1], pos)
+  ms[0]
+}
+
+fn App.findsub(self, name: str) -> App! {
+  names: [str] = []
+  for (s in self.subs) {
+    if (s.name == name) {
+      return s
+    }
+    names.push(s.name)
+  }
+  best = suggest(name, names)
+  if (best != "") {
+    return err("unknown command \"{name}\" (did you mean \"{best}\"?)")
+  }
+  err("unknown command \"{name}\"")
+}
+
+// Byte offset of the first b in s, or -1.
+fn index(s: str, b: int) -> int {
+  i = 0
+  while (i < len(s)) {
+    if (s[i] == b) {
+      return i
+    }
+    i += 1
+  }
+  -1
+}
+
+// Handles the flag argument a (args[i - 1]); returns the index of the next
+// argument to read (one further when the flag took the next argument).
+fn takeflag(apps: [App], ms: [Matches], args: [str], i: int, a: str) -> int! {
+  dashes = 1
+  if (a[1] == 45) {
+    dashes = 2
+  }
+  body = a.slice(dashes, len(a))
+  name = body
+  val = ""
+  hasval = false
+  eq = index(body, 61)
+  if (eq >= 0) {
+    name = body.slice(0, eq)
+    val = body.slice(eq + 1, len(body))
+    hasval = true
+  }
+  spelled = a.slice(0, dashes + len(name))
+  if (len(name) == 0 || name[0] == 45) {
+    return err("unknown flag {a}")
+  }
+  if (name == "help" || name == "version") {
+    return err("flag {spelled} does not take a value")
+  }
+  k = len(apps) - 1
+  while (k >= 0) {
+    for (f in apps[k].flags) {
+      if (f.name == name || (dashes == 1 && f.short == name)) {
+        return setflag(f, ms[k], args, i, spelled, hasval, val)
+      }
+    }
+    k -= 1
+  }
+  if (string.prefix(name, "no-")) {
+    base = name.slice(3, len(name))
+    k = len(apps) - 1
+    while (k >= 0) {
+      for (f in apps[k].flags) {
+        if (f.name == base && istoggle(f)) {
+          if (hasval) {
+            return err("flag {spelled} does not take a value")
+          }
+          ms[k].vals[f.name] = ["false"]
+          return i
+        }
+      }
+      k -= 1
+    }
+  }
+  if (dashes == 1 && len(name) > 1) {
+    next = try cluster(apps, ms, args, i, name, hasval, val)
+    if (next >= 0) {
+      return next
+    }
+  }
+  names: [str] = ["help"]
+  if (apps[0].versionstr() != "") {
+    names.push("version")
+  }
+  for (l in apps) {
+    for (f in l.flags) {
+      names.push(f.name)
+    }
+  }
+  best = suggest(name, names)
+  if (best != "") {
+    return err("unknown flag {spelled} (did you mean --{best}?)")
+  }
+  err("unknown flag {spelled}")
+}
+
+// -vx: every letter is a short alias; all but the last must be bool flags.
+// Returns -1 (and changes nothing) when name is not such a cluster.
+fn cluster(apps: [App], ms: [Matches], args: [str], i: int, name: str, hasval: bool, val: str) -> int! {
+  cs = string.chars(name)
+  fs: [Flag] = []
+  lv: [int] = []
+  for (c in cs) {
+    found = false
+    k = len(apps) - 1
+    while (k >= 0 && !found) {
+      for (f in apps[k].flags) {
+        if (!found && f.short == c) {
+          fs.push(f)
+          lv.push(k)
+          found = true
+        }
+      }
+      k -= 1
+    }
+    if (!found) {
+      return -1
+    }
+    if (len(fs) < len(cs) && !istoggle(fs[len(fs) - 1])) {
+      return -1
+    }
+  }
+  at = i
+  j = 0
+  while (j < len(fs)) {
+    last = j == len(fs) - 1
+    at = try setflag(fs[j], ms[lv[j]], args, at, "-{fs[j].short}", last && hasval, if (last) { val } else { "" })
+    j += 1
+  }
+  at
+}
+
+fn setflag(f: Flag, m: Matches, args: [str], i: int, spelled: str, hasval: bool, val: str) -> int! {
+  if (istoggle(f)) {
+    v = "true"
+    if (hasval) {
+      v = try parsebool(val, spelled)
+    }
+    m.vals[f.name] = [v]
+    return i
+  }
+  at = i
+  v = val
+  if (!hasval) {
+    if (at >= len(args)) {
+      return err("flag {spelled} needs a value")
+    }
+    v = args[at]
+    at += 1
+  }
+  try checkval(f, v, spelled)
+  if (ismany(f)) {
+    match (m.vals[f.name]) {
+      none => m.vals[f.name] = [v]
+      l => l.push(v)
+    }
+  } else {
+    m.vals[f.name] = [v]
+  }
+  at
+}
+
+fn parsebool(v: str, spelled: str) -> str! {
+  match (string.lower(v)) {
+    "true" => "true"
+    "1" => "true"
+    "false" => "false"
+    "0" => "false"
+    _ => err("invalid value \"{v}\" for {spelled}: expected true or false")
+  }
+}
+
+fn checkval(f: Flag, v: str, spelled: str) -> void! {
+  match (f.kind) {
+    .whole => {
+      match (string.parseint(v)) {
+        ok(_) => {}
+        err(_) => return err("invalid value \"{v}\" for {spelled}: expected an integer")
+      }
+    }
+    .real => {
+      match (string.parsefloat(v)) {
+        ok(_) => {}
+        err(_) => return err("invalid value \"{v}\" for {spelled}: expected a number")
+      }
+    }
+    _ => {}
+  }
+}
+
+fn assign(leaf: App, m: Matches, pos: [str]) -> void! {
+  p = 0
+  for (a in leaf.args) {
+    if (a.rest) {
+      if (a.need && p >= len(pos)) {
+        return err("missing argument <{a.name}>")
+      }
+      l: [str] = []
+      while (p < len(pos)) {
+        l.push(pos[p])
+        p += 1
+      }
+      if (len(l) > 0) {
+        m.vals[a.name] = l
+      }
+    } else if (p < len(pos)) {
+      m.vals[a.name] = [pos[p]]
+      p += 1
+    } else if (a.need) {
+      return err("missing argument <{a.name}>")
+    }
+  }
+  if (p < len(pos)) {
+    return err("unexpected argument \"{pos[p]}\"")
+  }
+}
+
+// ---------------------------------------------------------------- suggestions
+
+// Levenshtein distance on bytes.
+fn distance(a: str, b: str) -> int {
+  prev: [int] = []
+  for (j in 0...len(b)) {
+    prev.push(j)
+  }
+  for (i in 1...len(a)) {
+    cur: [int] = [i]
+    for (j in 1...len(b)) {
+      cost = if (a[i - 1] == b[j - 1]) { 0 } else { 1 }
+      best = prev[j - 1] + cost
+      if (prev[j] + 1 < best) {
+        best = prev[j] + 1
+      }
+      if (cur[j - 1] + 1 < best) {
+        best = cur[j - 1] + 1
+      }
+      cur.push(best)
+    }
+    prev = cur
+  }
+  prev[len(b)]
+}
+
+// Closest candidate within distance 2 (and at most half its length), or "".
+fn suggest(name: str, cands: [str]) -> str {
+  best = ""
+  bestd = 3
+  for (c in cands) {
+    d = distance(name, c)
+    if (d < bestd && d * 2 <= len(c)) {
+      best = c
+      bestd = d
+    }
+  }
+  best
+}
+
+// ---------------------------------------------------------------- help
+
+pub fn App.usage(self) -> str {
+  parts = ["Usage:", self.path, "[options]"]
+  if (len(self.subs) > 0) {
+    parts.push("<command>")
+  }
+  for (a in self.args) {
+    if (a.rest && a.need) {
+      parts.push("<{a.name}>...")
+    } else if (a.rest) {
+      parts.push("[<{a.name}>...]")
+    } else if (a.need) {
+      parts.push("<{a.name}>")
+    } else {
+      parts.push("[<{a.name}>]")
+    }
+  }
+  string.join(parts, " ")
+}
+
+fn optleft(f: Flag) -> str {
+  s = if (f.short != "") { "-{f.short}, --{f.name}" } else { "    --{f.name}" }
+  match (f.kind) {
+    .toggle => s
+    .whole => "{s} <int>"
+    .real => "{s} <float>"
+    _ => "{s} <str>"
+  }
+}
+
+fn optright(f: Flag) -> str {
+  parts: [str] = []
+  if (f.help != "") {
+    parts.push(f.help)
+  }
+  if (f.need) {
+    parts.push("(required)")
+  }
+  if (ismany(f)) {
+    parts.push("(repeatable)")
+  }
+  if (f.showdef) {
+    parts.push("(default: {f.def})")
+  }
+  string.join(parts, " ")
+}
+
+struct Section {
+  title: str
+  left: [str]
+  right: [str]
+}
+
+pub fn App.help(self) -> str {
+  secs: [Section] = []
+  if (len(self.subs) > 0) {
+    s = Section{title: "Commands:", left: [], right: []}
+    for (c in self.subs) {
+      s.left.push(c.name)
+      s.right.push(c.about)
+    }
+    secs.push(s)
+  }
+  if (len(self.args) > 0) {
+    s = Section{title: "Arguments:", left: [], right: []}
+    for (a in self.args) {
+      s.left.push(if (a.rest) { "<{a.name}>..." } else { "<{a.name}>" })
+      s.right.push(if (a.rest && a.need) { "{a.help} (one or more)" } else { a.help })
+    }
+    secs.push(s)
+  }
+  o = Section{title: "Options:", left: [], right: []}
+  for (f in self.flags) {
+    o.left.push(optleft(f))
+    o.right.push(optright(f))
+  }
+  o.left.push("-h, --help")
+  o.right.push("Show this help")
+  if (len(self.up) == 0 && self.versionstr() != "") {
+    o.left.push("    --version")
+    o.right.push("Show the version")
+  }
+  secs.push(o)
+  g = Section{title: "Global options:", left: [], right: []}
+  for (l in self.up) {
+    for (f in l) {
+      g.left.push(optleft(f))
+      g.right.push(optright(f))
+    }
+  }
+  if (len(g.left) > 0) {
+    secs.push(g)
+  }
+  w = 0
+  for (s in secs) {
+    for (l in s.left) {
+      n = string.count(l)
+      if (n > w) {
+        w = n
+      }
+    }
+  }
+  out: [str] = []
+  if (self.about != "") {
+    out.push(self.about)
+    out.push("")
+  }
+  out.push(self.usage())
+  for (s in secs) {
+    out.push("")
+    out.push(s.title)
+    j = 0
+    while (j < len(s.left)) {
+      if (s.right[j] == "") {
+        out.push("  {s.left[j]}")
+      } else {
+        out.push("  {string.padright(s.left[j], w, " ")}  {s.right[j]}")
+      }
+      j += 1
+    }
+  }
+  string.join(out, "\n") + "\n"
+}
+
+// ---------------------------------------------------------------- results
+
+fn Matches.flag(self, name: str, what: str) -> Flag {
+  for (f in self.app.flags) {
+    if (f.name == name) {
+      return f
+    }
+  }
+  panic("cli: {self.app.path} has no flag named {name} (reading it with {what})")
+  self.app.flags[0]
+}
+
+fn Matches.last(self, f: Flag) -> str {
+  match (self.vals[f.name]) {
+    none => f.def
+    l => l[len(l) - 1]
+  }
+}
+
+fn Matches.kindpanic(self, f: Flag, what: str) {
+  panic("cli: --{f.name} of {self.app.path} cannot be read with {what}")
+}
+
+pub fn Matches.str(self, name: str) -> str {
+  f = self.flag(name, "str")
+  match (f.kind) {
+    .text => {}
+    _ => self.kindpanic(f, "str")
+  }
+  self.last(f)
+}
+
+pub fn Matches.int(self, name: str) -> int {
+  f = self.flag(name, "int")
+  match (f.kind) {
+    .whole => {}
+    _ => self.kindpanic(f, "int")
+  }
+  match (string.parseint(self.last(f))) {
+    ok(v) => v
+    err(_) => 0
+  }
+}
+
+pub fn Matches.float(self, name: str) -> float {
+  f = self.flag(name, "float")
+  match (f.kind) {
+    .real => {}
+    _ => self.kindpanic(f, "float")
+  }
+  match (string.parsefloat(self.last(f))) {
+    ok(v) => v
+    err(_) => 0.0
+  }
+}
+
+pub fn Matches.bool(self, name: str) -> bool {
+  f = self.flag(name, "bool")
+  match (f.kind) {
+    .toggle => {}
+    _ => self.kindpanic(f, "bool")
+  }
+  self.last(f) == "true"
+}
+
+// Values of a list flag, or of the rest positional.
+pub fn Matches.list(self, name: str) -> [str] {
+  ok = false
+  for (f in self.app.flags) {
+    if (f.name == name) {
+      if (!ismany(f)) {
+        self.kindpanic(f, "list")
+      }
+      ok = true
+    }
+  }
+  for (a in self.app.args) {
+    if (a.name == name) {
+      if (!a.rest) {
+        panic("cli: <{name}> of {self.app.path} is not the rest argument, read it with pos")
+      }
+      ok = true
+    }
+  }
+  if (!ok) {
+    panic("cli: {self.app.path} has no list flag or rest argument named {name}")
+  }
+  out: [str] = []
+  match (self.vals[name]) {
+    none => {}
+    l => {
+      for (v in l) {
+        out.push(v)
+      }
+    }
+  }
+  out
+}
+
+pub fn Matches.pos(self, name: str) -> str {
+  for (a in self.app.args) {
+    if (a.name == name) {
+      if (a.rest) {
+        panic("cli: <{name}> of {self.app.path} is the rest argument, read it with list")
+      }
+      return match (self.vals[name]) {
+        none => ""
+        l => l[0]
+      }
+    }
+  }
+  panic("cli: {self.app.path} has no argument named {name}")
+  ""
+}
+
+pub fn Matches.has(self, name: str) -> bool {
+  if (!self.app.taken(name)) {
+    panic("cli: {self.app.path} has no flag or argument named {name}")
+  }
+  self.vals.has(name)
+}
+
+pub fn Matches.cmd(self) -> str {
+  if (len(self.subs) == 0) {
+    return ""
+  }
+  self.subs[0].name
+}
+
+pub fn Matches.sub(self) -> Matches {
+  if (len(self.subs) == 0) {
+    panic("cli: no subcommand was given to {self.app.path}")
+  }
+  self.subs[0]
+}
+
+pub fn Matches.fail(self, msg: str) {
+  self.app.fail(msg)
+}

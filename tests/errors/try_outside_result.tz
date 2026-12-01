@@ -1,0 +1,7 @@
+fn f() -> int! {
+  1
+}
+
+fn main() {
+  x = try f()
+}

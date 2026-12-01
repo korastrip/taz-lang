@@ -1,0 +1,3 @@
+unknown_name_compound.tz:2:3: error: unknown name 'y'
+      y += 1
+      ^

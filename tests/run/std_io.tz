@@ -1,0 +1,24 @@
+// pending: stdlib module not yet checked by the compiler
+@imp "tz/io"
+
+fn main() -> void! {
+  name = io.input("name? ")
+  io.print("hello {name.or("?")}")
+  second = try io.readline()
+  io.print("[{second}]")
+  empty = try io.readline()
+  io.print("[{empty}]")
+  rest = try io.readall()
+  io.print("rest=[{rest}]")
+  match (io.readline()) {
+    ok(x) => io.print("unexpected {x}")
+    err(e) => io.print("readline: {e}")
+  }
+  last = io.input("again? ")
+  io.print("{last.is_none()}")
+  io.write("no newline")
+  io.write("\n")
+  io.eprint("to stderr")
+  io.ewrite("raw\n")
+  io.flush()
+}

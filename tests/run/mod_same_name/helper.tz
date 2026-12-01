@@ -1,0 +1,8 @@
+// A private function with the same name as one in the main module must not clash in C.
+fn compute() -> int {
+  1
+}
+
+pub fn get() -> int {
+  compute() + 100
+}

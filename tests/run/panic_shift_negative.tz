@@ -1,0 +1,7 @@
+@imp "tz/io"
+
+fn main() {
+  n = -1
+  x = 8 >> n
+  io.print("after {x}")
+}

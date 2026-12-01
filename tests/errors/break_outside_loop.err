@@ -1,0 +1,3 @@
+break_outside_loop.tz:2:3: error: 'break' outside of a loop
+      break
+      ^~~~~

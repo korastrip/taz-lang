@@ -1,0 +1,8 @@
+@imp "tz/io"
+
+fn main() {
+  io.print("{1 << 62}")
+  n = 64
+  x = 1 << n
+  io.print("after {x}")
+}

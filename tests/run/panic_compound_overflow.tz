@@ -1,0 +1,9 @@
+@imp "tz/io"
+
+fn main() {
+  x = 1
+  for (i in 0..<70) {
+    x *= 2
+  }
+  io.print("after {x}")
+}

@@ -1,0 +1,10 @@
+@imp "tz/io"
+@imp "./mod_same_name/helper"
+
+fn compute() -> int {
+  2
+}
+
+fn main() {
+  io.print("{compute()} {helper.get()}")
+}

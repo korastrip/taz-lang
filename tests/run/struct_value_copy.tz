@@ -1,0 +1,20 @@
+@imp "tz/io"
+
+struct Counter {
+  n: int
+}
+
+fn bump(c: Counter) -> Counter {
+  c2 = c
+  c2.n += 1
+  c2
+}
+
+fn main() {
+  a = Counter{n: 1}
+  b = a
+  b.n = 50
+  io.print("{a.n} {b.n}")
+  c = bump(a)
+  io.print("{a.n} {c.n}")
+}

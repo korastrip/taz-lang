@@ -1,0 +1,15 @@
+@imp "tz/io"
+
+fn code(s: str) -> int {
+  match (s) {
+    "get" => 1
+    "put" => 2
+    _ => 0
+  }
+}
+
+fn main() {
+  for (s in ["get", "put", "nope", ""]) {
+    io.print("{code(s)}")
+  }
+}

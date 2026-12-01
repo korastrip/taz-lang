@@ -1,0 +1,39 @@
+// tz/os: arguments, environment, exit codes and child processes.
+
+pub extern fn args() -> [str]
+pub extern fn env(name: str) -> str?
+pub extern fn setenv(name: str, value: str) -> void!
+pub extern fn unsetenv(name: str) -> void!
+pub extern fn exit(code: int) -> void
+pub extern fn cwd() -> str!
+pub extern fn chdir(path: str) -> void!
+pub extern fn name() -> str
+
+extern type Proc
+extern fn spawn(cmd: str, args: [str]) -> Proc
+extern fn procok(p: Proc) -> bool
+extern fn procfail(p: Proc) -> str
+extern fn proccode(p: Proc) -> int
+extern fn procout(p: Proc) -> str
+extern fn procerr(p: Proc) -> str
+
+pub struct Output {
+  code: int
+  stdout: str
+  stderr: str
+}
+
+pub fn run(cmd: str, args: [str]) -> Output! {
+  p = spawn(cmd, args)
+  if (!procok(p)) {
+    return err(procfail(p))
+  }
+  Output{code: proccode(p), stdout: procout(p), stderr: procerr(p)}
+}
+
+pub fn sh(cmd: str) -> Output! {
+  if (name() == "windows") {
+    return run("cmd.exe", ["/c", cmd])
+  }
+  run("sh", ["-c", cmd])
+}

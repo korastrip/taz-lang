@@ -1,0 +1,4 @@
+bidi_string.tz:2:13: error: bidirectional control character U+2067 is not allowed in source
+      s = "admin⁧ user"
+                ^
+hint: this can hide code from reviewers (Trojan Source)

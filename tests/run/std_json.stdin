@@ -1,0 +1,2 @@
+{"name": "Zoé", "age": 31, "score": 9.5, "tags": ["a", "b"], "ok": true, "none": null,
+ "esc": "line\nquote\" é 😀 \/", "nested": {"x": [], "y": {}}}

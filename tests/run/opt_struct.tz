@@ -1,0 +1,27 @@
+@imp "tz/io"
+
+struct User {
+  name: str
+  id: int
+}
+
+fn by_id(users: [User], id: int) -> User? {
+  for (u in users) {
+    if (u.id == id) {
+      return u
+    }
+  }
+  none
+}
+
+fn main() {
+  users = [User{name: "ana", id: 1}, User{name: "bob", id: 2}]
+  match (by_id(users, 2)) {
+    none => io.print("no user")
+    u => io.print(u.name)
+  }
+  match (by_id(users, 3)) {
+    none => io.print("no user")
+    u => io.print(u.name)
+  }
+}

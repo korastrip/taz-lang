@@ -1,0 +1,6 @@
+// pending: location and wording of the circular import diagnostic not decided
+@imp "./circular_import_dir/a"
+
+fn main() {
+  a.f()
+}

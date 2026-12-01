@@ -1,0 +1,14 @@
+@imp "tz/io"
+
+fn main() {
+  max = 9223372036854775807
+  min = -max - 1
+  io.print("{max +% 1}")
+  io.print("{min -% 1}")
+  io.print("{max *% 2}")
+  io.print("{min *% -1}")
+  io.print("{3 +% 4} {10 -% 3} {6 *% 7}")
+  h = 1469598103934665603
+  h = h *% 1099511628211
+  io.print("{h}")
+}

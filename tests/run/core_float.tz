@@ -1,0 +1,17 @@
+@imp "tz/io"
+
+fn main() {
+  x = 1.5
+  y = 2.25
+  io.print("{x + y} {y - x} {x * y} {y / x}")
+  io.print("{float(7) / 2.0}")
+  io.print("{int(3.99)} {int(-3.99)} {int(0.0)}")
+  z = 0.1 + 0.2
+  io.print("{z}")
+  io.print("{x < y} {x == 1.5} {-x}")
+  io.print("{2.0} {100.0} {0.5} {1.0e3}")
+  inf = 1.0 / 0.0
+  io.print("{inf > 1000000.0}")
+  nan = 0.0 / 0.0
+  io.print("{nan == nan}")
+}

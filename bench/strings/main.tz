@@ -1,0 +1,27 @@
+@imp "tz/io"
+@imp "tz/string"
+
+// Strings: 1 000 000 interpolations pushed to a list, a join, a byte-by-byte
+// hash of the result (bounds-checked indexing), then 20 000 appends of "ab"
+// with `+` (a new immutable string each time).
+
+fn main() {
+  parts: [str] = []
+  total = 0
+  for (i in 0..<1000000) {
+    s = "item-{i}-{i % 97}"
+    total += len(s)
+    parts.push(s)
+  }
+  joined = string.join(parts, ",")
+  h = 0
+  n = len(joined)
+  for (k in 0..<n) {
+    h = (h * 31 + joined[k]) % 1000000007
+  }
+  acc = ""
+  for (i in 0..<20000) {
+    acc = acc + "ab"
+  }
+  io.print("{total} {n} {h} {len(acc)}")
+}

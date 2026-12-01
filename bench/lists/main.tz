@@ -1,0 +1,87 @@
+@imp "tz/io"
+
+// Lists: a sieve of Eratosthenes over 5 000 001 bools (push + indexed stores),
+// then a heap sort of 500 000 pseudo-random ints (indexed loads, stores, swaps).
+
+fn sieve(n: int) -> int {
+  flags: [bool] = []
+  for (i in 0...n) {
+    flags.push(true)
+  }
+  flags[0] = false
+  flags[1] = false
+  i = 2
+  while (i * i <= n) {
+    if (flags[i]) {
+      j = i * i
+      while (j <= n) {
+        flags[j] = false
+        j += i
+      }
+    }
+    i += 1
+  }
+  count = 0
+  for (f in flags) {
+    if (f) {
+      count += 1
+    }
+  }
+  count
+}
+
+fn siftdown(a: [int], start: int, end: int) {
+  root = start
+  while (root * 2 + 1 <= end) {
+    child = root * 2 + 1
+    if (child + 1 <= end && a[child] < a[child + 1]) {
+      child += 1
+    }
+    if (a[root] < a[child]) {
+      t = a[root]
+      a[root] = a[child]
+      a[child] = t
+      root = child
+    } else {
+      return
+    }
+  }
+}
+
+fn heapsort(a: [int]) {
+  n = len(a)
+  start = (n - 2) / 2
+  while (start >= 0) {
+    siftdown(a, start, n - 1)
+    start -= 1
+  }
+  end = n - 1
+  while (end > 0) {
+    t = a[end]
+    a[end] = a[0]
+    a[0] = t
+    end -= 1
+    siftdown(a, 0, end)
+  }
+}
+
+fn main() {
+  primes = sieve(5000000)
+  m = 500000
+  a: [int] = []
+  x = 42
+  for (k in 0..<m) {
+    x = (x * 1103515245 + 12345) % 2147483648
+    a.push(x % 1000000)
+  }
+  heapsort(a)
+  inorder = true
+  check = 0
+  for (k in 0..<m) {
+    if (k > 0 && a[k - 1] > a[k]) {
+      inorder = false
+    }
+    check = (check * 31 + a[k]) % 1000000007
+  }
+  io.print("{primes} {inorder} {check} {a[0]} {a[m - 1]}")
+}

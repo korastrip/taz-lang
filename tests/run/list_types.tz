@@ -1,0 +1,20 @@
+@imp "tz/io"
+
+fn main() {
+  fs = [1.5, 2.5]
+  bs = [true, false, true]
+  ss = ["a", "b"]
+  sum = 0.0
+  for (f in fs) {
+    sum += f
+  }
+  io.print("{sum}")
+  n = 0
+  for (b in bs) {
+    if (b) {
+      n += 1
+    }
+  }
+  io.print("{n}")
+  io.print(ss[0] + ss[1])
+}

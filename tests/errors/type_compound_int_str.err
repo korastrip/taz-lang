@@ -1,0 +1,4 @@
+type_compound_int_str.tz:3:3: error: cannot add int and str
+      total += "x"
+      ^~~~~~~~~~~~
+hint: convert with str(total) or int("x")

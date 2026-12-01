@@ -1,0 +1,7 @@
+@imp "tz/io"
+
+fn main() {
+  inf = 1.0 / 0.0
+  n = int(inf)
+  io.print("after {n}")
+}

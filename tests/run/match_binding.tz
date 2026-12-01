@@ -1,0 +1,13 @@
+@imp "tz/io"
+
+fn describe(n: int) -> str {
+  match (n) {
+    1 => "one"
+    x => "many ({x})"
+  }
+}
+
+fn main() {
+  io.print(describe(1))
+  io.print(describe(7))
+}

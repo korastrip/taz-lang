@@ -1,0 +1,9 @@
+@imp "tz/io"
+
+fn main() {
+  max = 9223372036854775807
+  min = -max - 1
+  io.print("{min}")
+  n = -min
+  io.print("after {n}")
+}

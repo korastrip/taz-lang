@@ -1,0 +1,20 @@
+pub struct Point {
+  x: int
+  y: int
+}
+
+pub enum Dir {
+  north
+  south
+}
+
+pub fn Point.moved(self, d: Dir) -> Point {
+  match (d) {
+    .north => Point{x: self.x, y: self.y + 1}
+    .south => Point{x: self.x, y: self.y - 1}
+  }
+}
+
+pub fn origin() -> Point {
+  Point{x: 0, y: 0}
+}

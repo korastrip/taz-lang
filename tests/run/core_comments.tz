@@ -1,0 +1,15 @@
+/* A file comment.
+   /* nested comment */
+   still inside the outer comment: fn nope() { }
+*/
+@imp "tz/io"
+
+// line comment before a function
+fn main() {
+  // io.print("commented out")
+  io.print("not // a comment")
+  io.print("/* nor this */")
+  x = 1 /* inline */ + 2 // trailing
+  io.print("{x}")
+  /* io.print("hidden") /* deeper */ io.print("hidden too") */
+}

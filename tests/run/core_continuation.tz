@@ -1,0 +1,28 @@
+@imp "tz/io"
+
+fn add(a: int,
+       b: int) {
+  a + b
+}
+
+fn main() {
+  total = 1 +
+    2 +
+    3
+  io.print("{total}")
+  r = add(10,
+    20)
+  io.print("{r}")
+  nums = [
+    1,
+    2,
+    3
+  ]
+  io.print("{len(nums)}")
+  good = total > 0 &&
+    r > 0
+  io.print("{good}")
+  x = (1
+    + 2)
+  io.print("{x}")
+}

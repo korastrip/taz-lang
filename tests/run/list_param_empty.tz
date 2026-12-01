@@ -1,0 +1,14 @@
+@imp "tz/io"
+
+fn total(l: [int]) -> int {
+  s = 0
+  for (x in l) {
+    s += x
+  }
+  s
+}
+
+fn main() {
+  io.print("{total([])}")
+  io.print("{total([5, 6])}")
+}

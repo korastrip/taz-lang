@@ -1,0 +1,17 @@
+@imp "tz/io"
+
+fn main() {
+  a = "foo"
+  b = "bar"
+  c = a + b
+  io.print(c)
+  io.print("{len(c)}")
+  io.print("{c[0]} {c[5]}")
+  same = a == "foo"
+  diff = a != b
+  io.print("{same} {diff}")
+  e = ""
+  io.print("{len(e)}")
+  h = "héllo"
+  io.print("{len(h)}")
+}

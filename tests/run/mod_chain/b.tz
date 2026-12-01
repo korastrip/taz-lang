@@ -1,0 +1,5 @@
+@imp "./c"
+
+pub fn value() -> int {
+  c.value() * 10
+}

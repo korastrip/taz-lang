@@ -1,0 +1,15 @@
+@imp "tz/io"
+
+fn main() {
+  nums = [1, 2, 3]
+  io.print("{len(nums)} {nums[0]} {nums[2]}")
+  nums[1] = 20
+  nums.push(4)
+  sum = 0
+  for (x in nums) {
+    sum += x
+  }
+  io.print("{sum} {len(nums)}")
+  i = len(nums) - 1
+  io.print("{nums[i]}")
+}

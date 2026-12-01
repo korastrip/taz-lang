@@ -1,0 +1,32 @@
+@imp "tz/io"
+
+struct Node {
+  name: str
+  tags: [str]
+}
+
+fn make(i: int) -> Node {
+  Node{name: "node {i}", tags: ["t{i}", "u{i}"]}
+}
+
+fn main() {
+  nodes: [Node] = []
+  for (i in 0..<200) {
+    n = make(i)
+    copy = n
+    copy.name = "copy"
+    nodes.push(n)
+    nodes.push(copy)
+  }
+  total = 0
+  for (n in nodes) {
+    total += len(n.name) + len(n.tags)
+  }
+  io.print("{len(nodes)} {total}")
+  s = "a"
+  for (i in 0..<100) {
+    t = s
+    s = t + "b"
+  }
+  io.print("{len(s)}")
+}

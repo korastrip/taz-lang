@@ -1,0 +1,3 @@
+unknown_name.tz:2:7: error: unknown name 'y'
+      z = y + 1
+          ^

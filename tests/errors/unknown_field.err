@@ -1,0 +1,3 @@
+unknown_field.tz:8:9: error: Point has no field 'z'
+      z = p.z
+            ^

@@ -1,0 +1,9 @@
+// pending: INT64_MIN % -1 is UB in C; DESIGN.md says only that INT64_MIN / -1 panics
+@imp "tz/io"
+
+fn main() {
+  min = -9223372036854775807 - 1
+  d = -1
+  r = min % d
+  io.print("after {r}")
+}

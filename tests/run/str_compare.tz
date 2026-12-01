@@ -1,0 +1,15 @@
+@imp "tz/io"
+
+fn main() {
+  a = "apple"
+  b = "apple"
+  c = "apples"
+  r1 = a == b
+  r2 = a == c
+  r3 = a != c
+  io.print("{r1} {r2} {r3}")
+  empty1 = ""
+  empty2 = ""
+  r4 = empty1 == empty2
+  io.print("{r4}")
+}

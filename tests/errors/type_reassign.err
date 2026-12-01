@@ -1,0 +1,4 @@
+type_reassign.tz:3:7: error: cannot assign str to 'x' of type int
+      x = "one"
+          ^~~~~
+hint: a variable keeps the type of its first assignment; use a new name

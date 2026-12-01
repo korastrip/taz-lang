@@ -1,0 +1,23 @@
+@imp "tz/io"
+
+fn side(x: bool) -> bool {
+  io.print("side {x}")
+  x
+}
+
+fn main() {
+  t = true
+  f = false
+  io.print("{t && f} {t || f} {!t} {!f}")
+  if (f && side(true)) {
+    io.print("no")
+  }
+  if (t || side(false)) {
+    io.print("short")
+  }
+  if (t && side(true)) {
+    io.print("both")
+  }
+  io.print("{1 < 2} {2 <= 2} {3 > 4} {4 >= 4} {5 == 5} {5 != 5}")
+  io.print("{t == f} {!(t && f) || f}")
+}

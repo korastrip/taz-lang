@@ -1,0 +1,24 @@
+@imp "tz/io"
+
+struct Item {
+  name: str
+  price: int
+}
+
+fn total(items: [Item]) -> int {
+  t = 0
+  for (it in items) {
+    t += it.price
+  }
+  t
+}
+
+fn main() {
+  cart: [Item] = []
+  cart.push(Item{name: "pen", price: 3})
+  cart.push(Item{name: "book", price: 12})
+  cart.push(Item{name: "bag", price: 30})
+  io.print("{len(cart)} {total(cart)}")
+  cart[0].price = 4
+  io.print("{total(cart)} {cart[1].name}")
+}

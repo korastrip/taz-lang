@@ -1,0 +1,18 @@
+@imp "tz/io"
+
+fn main() {
+  total = 0
+  for (i in 1...6) {
+    match (i % 3) {
+      0 => {
+        total += 100
+        io.print("fizz {i}")
+      }
+      1 => total += 1
+      _ => {
+        total += 10
+      }
+    }
+  }
+  io.print("{total}")
+}

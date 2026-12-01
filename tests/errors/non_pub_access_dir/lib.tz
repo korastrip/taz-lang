@@ -1,0 +1,7 @@
+fn secret() -> int {
+  1
+}
+
+pub fn open() -> int {
+  secret()
+}

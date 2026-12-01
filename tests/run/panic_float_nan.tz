@@ -1,0 +1,9 @@
+@imp "tz/io"
+
+fn main() {
+  z = 0.0
+  nan = z / z
+  io.print("got nan")
+  n = int(nan)
+  io.print("after {n}")
+}

@@ -1,0 +1,16 @@
+@imp "tz/io"
+
+fn check(n: int) -> int! {
+  if (n < 0) {
+    return err("negative input")
+  }
+  n
+}
+
+fn main() -> void! {
+  io.print("start")
+  a = try check(1)
+  io.print("a = {a}")
+  b = try check(-1)
+  io.print("unreachable {b}")
+}

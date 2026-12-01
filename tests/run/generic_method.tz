@@ -1,0 +1,16 @@
+// pending: method syntax on generic structs (fn Box.get vs fn Box[T].get) not specified
+@imp "tz/io"
+
+struct Box[T] {
+  v: T
+}
+
+fn Box.get(self) -> T {
+  self.v
+}
+
+fn main() {
+  a = Box{v: 5}
+  b = Box{v: "five"}
+  io.print("{a.get()} {b.get()}")
+}

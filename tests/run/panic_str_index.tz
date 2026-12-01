@@ -1,0 +1,8 @@
+@imp "tz/io"
+
+fn main() {
+  s = "abc"
+  io.print("{s[0]}")
+  n = len(s)
+  io.print("{s[n]}")
+}

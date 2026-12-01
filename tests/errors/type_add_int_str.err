@@ -1,0 +1,4 @@
+type_add_int_str.tz:12:9: error: cannot add int and str
+    total = total + nom
+            ^~~~~~~~~~~
+hint: convert with str(total) or int(nom)

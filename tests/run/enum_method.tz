@@ -1,0 +1,19 @@
+@imp "tz/io"
+
+enum Op {
+  add
+  mul
+}
+
+fn Op.apply(self, a: int, b: int) -> int {
+  match (self) {
+    .add => a + b
+    .mul => a * b
+  }
+}
+
+fn main() {
+  io.print("{Op.add.apply(3, 4)} {Op.mul.apply(3, 4)}")
+  op = Op.mul
+  io.print("{op.apply(6, 7)}")
+}

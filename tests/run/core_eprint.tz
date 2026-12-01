@@ -1,0 +1,6 @@
+@imp "tz/io"
+
+fn main() {
+  io.print("to stdout")
+  io.eprint("to stderr")
+}

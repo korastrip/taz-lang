@@ -1,0 +1,8 @@
+@imp "tz/io"
+
+fn main() {
+  l = ["a"]
+  i = -1
+  s = l[i]
+  io.print(s)
+}

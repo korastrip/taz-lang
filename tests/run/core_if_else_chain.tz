@@ -1,0 +1,19 @@
+@imp "tz/io"
+
+fn grade(n: int) -> str {
+  if (n >= 90) {
+    return "A"
+  } else if (n >= 80) {
+    return "B"
+  } else if (n >= 70) {
+    return "C"
+  } else {
+    return "F"
+  }
+}
+
+fn main() {
+  for (n in [95, 85, 75, 10]) {
+    io.print(grade(n))
+  }
+}

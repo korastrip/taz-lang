@@ -1,0 +1,5 @@
+@imp "./mod_nested/sub/deep/leaf"
+
+fn main() {
+  leaf.hello()
+}

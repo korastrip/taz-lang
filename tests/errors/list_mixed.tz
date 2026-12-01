@@ -1,0 +1,3 @@
+fn main() {
+  nums = [1, "deux"]
+}

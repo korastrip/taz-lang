@@ -1,0 +1,44 @@
+// pending: stdlib module not yet checked by the compiler
+@imp "tz/io"
+@imp "tz/fs"
+@imp "tz/string"
+
+fn main() -> void! {
+  d = "std_fs_tmp"
+  try fs.mkdirs(fs.join(d, "a/b"))
+  io.print("{fs.isdir(d)} {fs.isdir("std_fs_tmp/a/b")} {fs.isfile(d)}")
+  f = fs.join(d, "note.txt")
+  try fs.write(f, "line 1\n")
+  try fs.append(f, "ligne 2 é\n")
+  text = try fs.read(f)
+  io.print("{len(text)}: {string.join(string.lines(text), " / ")}")
+  io.print("{fs.exists(f)} {fs.isfile(f)} {fs.isdir(f)}")
+  io.print(string.join(try fs.list(d), " "))
+  try fs.rename(f, fs.join(d, "renamed.txt"))
+  io.print(string.join(try fs.list(d), " "))
+  match (fs.read(f)) {
+    ok(t) => io.print("unexpected")
+    err(e) => io.print(e)
+  }
+  match (fs.remove(fs.join(d, "a"))) {
+    err(e) => io.print(e)
+    _ => io.print("unexpected")
+  }
+  match (fs.mkdir(d)) {
+    err(e) => io.print(e)
+    _ => io.print("unexpected")
+  }
+  match (fs.list(fs.join(d, "renamed.txt"))) {
+    ok(l) => io.print("unexpected")
+    err(e) => io.print(e)
+  }
+  try fs.remove(fs.join(d, "a/b"))
+  try fs.remove(fs.join(d, "a"))
+  try fs.remove(fs.join(d, "renamed.txt"))
+  try fs.remove(d)
+  io.print("{fs.exists(d)}")
+  for (p in ["a/b/c.txt", "a/b/", "/", "", "c", "/c", "a//b", ".bashrc", "x.tar.gz", "dir.d/file", ".."]) {
+    io.print("{p} | {fs.base(p)} | {fs.dir(p)} | {fs.ext(p)}")
+  }
+  io.print("{fs.join("a", "b")} {fs.join("a/", "b")} {fs.join("", "b")} {fs.join("a", "")}")
+}

@@ -1,0 +1,15 @@
+@imp "tz/io"
+
+fn main() {
+  name = "Taz"
+  n = 3
+  io.print("hi {name}, n={n}, twice={n * 2}, big={n > 2}")
+  io.print("literal \{braces\}")
+  io.print("{name}{name}")
+  io.print("{len(name)}")
+  io.print("{n}")
+  io.print("")
+  io.print("x{n + 1}y")
+  inner = "<{name}>"
+  io.print("[{inner}]")
+}

@@ -1,0 +1,30 @@
+@imp "tz/io"
+
+struct Point {
+  x: int
+  y: int
+}
+
+fn Point.sum(self) {
+  self.x + self.y
+}
+
+fn Point.add(self, o: Point) -> Point {
+  Point{x: self.x + o.x, y: self.y + o.y}
+}
+
+fn origin() -> Point {
+  Point{x: 0, y: 0}
+}
+
+fn main() {
+  p = Point{x: 1, y: 2}
+  io.print("{p.x} {p.y} {p.sum()}")
+  p.x = 10
+  io.print("{p.sum()}")
+  q = p.add(Point{x: 5, y: 5})
+  io.print("{q.x} {q.y}")
+  o = origin()
+  io.print("{o.sum()}")
+  io.print("{p.add(q).add(q).sum()}")
+}

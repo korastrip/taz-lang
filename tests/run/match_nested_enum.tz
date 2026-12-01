@@ -1,0 +1,22 @@
+@imp "tz/io"
+
+enum Expr {
+  num(v: int)
+  neg(v: int)
+  add(a: int, b: int)
+}
+
+fn eval(e: Expr) -> int {
+  match (e) {
+    .num(v) => v
+    .neg(v) => -v
+    .add(a, b) => a + b
+  }
+}
+
+fn main() {
+  es = [Expr.num(5), Expr.neg(3), Expr.add(2, 2)]
+  for (e in es) {
+    io.print("{eval(e)}")
+  }
+}

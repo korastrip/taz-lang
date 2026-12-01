@@ -1,0 +1,8 @@
+@imp "tz/io"
+
+fn main() {
+  a = 10
+  b = 0
+  io.print("{a / 2}")
+  io.print("{a / b}")
+}

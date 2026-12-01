@@ -1,0 +1,12 @@
+@imp "tz/io"
+
+fn id[T](x: T) -> T {
+  x
+}
+
+fn main() {
+  a = id(41) + 1
+  b = id("str")
+  c = id(true)
+  io.print("{a} {b} {c}")
+}

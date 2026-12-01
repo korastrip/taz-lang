@@ -1,0 +1,16 @@
+@imp "tz/io"
+
+fn main() {
+  a = 0xff
+  b = 0b1010
+  c = 1_000_000
+  d = 0xFF_FF
+  io.print("{a} {b} {c} {d}")
+  io.print("{a & b} {a | 256} {a ^ b} {~0} {1 << 10} {1024 >> 3}")
+  max = 9223372036854775807
+  min = -max - 1
+  io.print("{max}")
+  io.print("{min}")
+  io.print("{max - 1 + 1}")
+  io.print("{min + max}")
+}

@@ -1,0 +1,27 @@
+@imp "tz/io"
+
+fn find(l: [int], x: int) -> int? {
+  i = 0
+  for (v in l) {
+    if (v == x) {
+      return i
+    }
+    i += 1
+  }
+  none
+}
+
+fn show(o: int?) -> str {
+  match (o) {
+    none => "none"
+    v => "some {v}"
+  }
+}
+
+fn main() {
+  l = [10, 20, 30]
+  io.print(show(find(l, 20)))
+  io.print(show(find(l, 99)))
+  io.print(show(5))
+  io.print(show(none))
+}

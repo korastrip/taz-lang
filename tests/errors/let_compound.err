@@ -1,0 +1,4 @@
+let_compound.tz:3:3: error: cannot assign to 'n': it is declared with let
+      n += 1
+      ^
+hint: remove 'let' to make it mutable

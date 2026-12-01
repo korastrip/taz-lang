@@ -1,0 +1,9 @@
+@imp "tz/io"
+
+fn main() {
+  x = -9223372036854775807
+  y = x - 1
+  io.print("min ok {y}")
+  z = y - 1
+  io.print("after {z}")
+}

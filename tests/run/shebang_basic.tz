@@ -1,0 +1,6 @@
+#!/usr/bin/env taz
+@imp "tz/io"
+
+fn main() {
+  io.print("run via shebang")
+}

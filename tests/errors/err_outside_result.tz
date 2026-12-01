@@ -1,0 +1,10 @@
+fn f(x: int) -> int {
+  if (x < 0) {
+    return err("negative")
+  }
+  x
+}
+
+fn main() {
+  y = f(1)
+}

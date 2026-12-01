@@ -1,0 +1,21 @@
+// pending: stdlib module not yet checked by the compiler
+@imp "tz/io"
+@imp "tz/time"
+
+fn main() {
+  fmt = "%Y-%m-%d %H:%M:%S %a %A %b %B %j %y %e %I%p %z %F %T %L %% %q"
+  for (t in [0, 1764607800, 951782400, -1, 253402300799]) {
+    d = time.fromunix(t)
+    io.print("{d.iso()} | {d.format(fmt)} | {d.unix() == t} {d.wday} {d.yday}")
+  }
+  a = time.ns()
+  time.sleep(20)
+  b = time.ns()
+  io.print("slept: {b - a >= 20000000}")
+  io.print("ms: {time.ms() >= b / 1000000}")
+  now = time.now()
+  utc = time.utc()
+  diff = now.unix() - utc.unix()
+  io.print("now: {now.year >= 2026} {diff >= -1 && diff <= 1} {utc.offset}")
+  io.print("unix: {time.unix() > 1700000000} {time.unixms() / 1000 >= time.unix() - 1}")
+}

@@ -1,0 +1,3 @@
+unknown_name_interp.tz:4:21: error: unknown name 'nope'
+      io.print("value: {nope}")
+                        ^~~~

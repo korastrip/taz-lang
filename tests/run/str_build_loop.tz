@@ -1,0 +1,21 @@
+@imp "tz/io"
+
+fn csv(n: int) -> str {
+  s = ""
+  for (i in 1...n) {
+    s = s + "{i},"
+  }
+  s
+}
+
+fn main() {
+  io.print(csv(5))
+  big = ""
+  for (i in 0..<1000) {
+    big = big + "x"
+  }
+  io.print("{len(big)}")
+  t = "a"
+  t = t
+  io.print(t)
+}

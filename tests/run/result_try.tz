@@ -1,0 +1,22 @@
+@imp "tz/io"
+
+fn half(n: int) -> int! {
+  if (n % 2 != 0) {
+    return err("odd: {n}")
+  }
+  n / 2
+}
+
+fn quarter(n: int) -> int! {
+  h = try half(n)
+  try half(h)
+}
+
+fn main() {
+  for (n in [8, 6, 5]) {
+    match (quarter(n)) {
+      ok(v) => io.print("{n} -> {v}")
+      err(e) => io.print("{n} failed: {e}")
+    }
+  }
+}

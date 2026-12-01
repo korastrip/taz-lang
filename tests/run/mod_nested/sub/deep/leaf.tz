@@ -1,0 +1,5 @@
+@imp "tz/io"
+
+pub fn hello() {
+  io.print("hello from leaf")
+}

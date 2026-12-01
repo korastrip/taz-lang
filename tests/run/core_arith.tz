@@ -1,0 +1,19 @@
+@imp "tz/io"
+
+fn main() {
+  a = 17
+  b = 5
+  io.print("{a + b} {a - b} {a * b} {a / b} {a % b}")
+  io.print("{-a / b} {-a % b} {a / -b} {a % -b}")
+  io.print("{(a + b) * 2 - 3}")
+  io.print("{2 + 3 * 4} {(2 + 3) * 4} {10 - 4 - 3} {100 / 10 / 5}")
+  x = 1
+  x += 4
+  x -= 2
+  x *= 10
+  x /= 3
+  x %= 7
+  io.print("{x}")
+  y = -(-a)
+  io.print("{y} {-0}")
+}

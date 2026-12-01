@@ -1,0 +1,84 @@
+// pending: stdlib module not yet checked by the compiler
+@imp "tz/io"
+@imp "tz/string"
+
+fn show(l: [str]) -> str {
+  parts: [str] = []
+  for (x in l) {
+    parts.push("<{x}>")
+  }
+  string.join(parts, ",")
+}
+
+fn showints(l: [int]) -> str {
+  parts: [str] = []
+  for (x in l) {
+    parts.push("{x}")
+  }
+  string.join(parts, ",")
+}
+
+fn opt(o: int?) -> str {
+  match (o) {
+    none => "none"
+    v => "{v}"
+  }
+}
+
+fn main() {
+  s = "Hello, World"
+  a = string.in(s, "World")
+  b = string.in(s, "world")
+  c = string.in(s, "")
+  io.print("in: {a} {b} {c}")
+  p1 = string.prefix(s, "Hell")
+  p2 = string.prefix(s, "World")
+  p3 = string.suffix(s, "World")
+  p4 = string.suffix("ab", "abc")
+  io.print("prefix/suffix: {p1} {p2} {p3} {p4}")
+  io.print(string.cutprefix("https://taz.dev", "https://"))
+  io.print(string.cutprefix("taz.dev", "https://"))
+  io.print(string.cutsuffix("main.tz", ".tz"))
+  io.print(string.cutsuffix("main.tz", ""))
+  io.print(show(string.split("a,b,,c", ",")))
+  io.print(show(string.split("", ",")))
+  io.print(show(string.split("a--b--", "--")))
+  io.print(show(string.split("héllo", "")))
+  io.print(show(string.lines("one\r\ntwo\n\nthree\n")))
+  io.print(show(string.lines("")))
+  io.print(show(string.words("  to be\tor\n not  ")))
+  io.print(string.join(["x", "y", "z"], " + "))
+  t = "  padded  "
+  io.print("[{string.trim(t)}] [{string.trimleft(t)}] [{string.trimright(t)}]")
+  io.print(opt(string.find(s, "o")))
+  io.print(opt(string.findlast(s, "o")))
+  io.print(opt(string.find(s, "z")))
+  io.print(string.replace("a.b.c", ".", "::"))
+  io.print("[{string.replace("aaa", "a", "")}]")
+  io.print(string.replace("abc", "", "x"))
+  io.print(string.repeat("ab", 3))
+  io.print("[{string.repeat("ab", 0)}]")
+  io.print(string.padleft("42", 5, "0"))
+  io.print("{string.padright("é", 3, ".")}|")
+  io.print(string.padleft("toolong", 3, " "))
+  io.print(string.upper("Noël à Zürich"))
+  io.print(string.lower("ÉCOLE Straße"))
+  io.print("{string.count("héllo wörld")} {len("héllo wörld")}")
+  io.print(show(string.chars("añ€😀")))
+  io.print(showints(string.codes("añ€😀")))
+  io.print(string.fromcode(233))
+  for (x in ["42", "-17", "+3", "9223372036854775807", "-9223372036854775808", "9223372036854775808", "", "-", "12a", " 1"]) {
+    match (string.parseint(x)) {
+      ok(v) => io.print("parseint({x}) = {v}")
+      err(e) => io.print("parseint({x}) error: {e}")
+    }
+  }
+  match (string.parsefloat("2.5e2")) {
+    ok(v) => io.print("parsefloat = {int(v)}")
+    err(e) => io.print(e)
+  }
+  match (string.parsefloat("1.2.3")) {
+    ok(v) => io.print("unexpected")
+    err(e) => io.print("parsefloat error: {e}")
+  }
+}

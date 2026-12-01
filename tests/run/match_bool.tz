@@ -1,0 +1,10 @@
+@imp "tz/io"
+
+fn main() {
+  for (b in [true, false]) {
+    match (b) {
+      true => io.print("yes")
+      false => io.print("no")
+    }
+  }
+}

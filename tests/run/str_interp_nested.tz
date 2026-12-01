@@ -1,0 +1,9 @@
+@imp "tz/io"
+
+fn wrap(s: str) -> str {
+  "<{s}>"
+}
+
+fn main() {
+  io.print("{len("héllo")} {wrap("x")} {wrap("{1 + 1}")}")
+}

@@ -1,0 +1,7 @@
+@imp "tz/io"
+
+fn main() {
+  k = 3
+  y = 2.0 * k
+  io.print("{y}")
+}

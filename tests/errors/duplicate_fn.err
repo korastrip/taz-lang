@@ -1,0 +1,3 @@
+duplicate_fn.tz:4:4: error: 'f' is already defined
+    fn f() {
+       ^

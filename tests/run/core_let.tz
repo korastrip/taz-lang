@@ -1,0 +1,14 @@
+@imp "tz/io"
+
+fn main() {
+  let base = 40
+  let answer = base + 2
+  io.print("{answer}")
+  x = answer
+  x += 1
+  io.print("{x} {answer}")
+  for (i in 1...2) {
+    let sq = i * i
+    io.print("{sq}")
+  }
+}

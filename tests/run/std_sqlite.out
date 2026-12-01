@@ -1,0 +1,11 @@
+inserted 1, last id 3
+Zoé
+Max
+Ali
+2 Max true 0 7
+3 Ali false 325 7
+changes 1
+sqlite: no such table: nope
+sqlite: query contains more than one statement (use db.exec)
+sqlite: parameter index out of range
+sqlite.open std_sqlite_missing_dir/x.db: unable to open database file

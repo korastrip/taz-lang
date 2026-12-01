@@ -1,0 +1,8 @@
+@imp "tz/io"
+
+fn main() {
+  x = 9223372036854775807
+  io.print("before")
+  y = x + 1
+  io.print("after {y}")
+}

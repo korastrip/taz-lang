@@ -1,0 +1,5 @@
+@imp "./non_pub_access_dir/lib"
+
+fn main() {
+  x = lib.secret()
+}

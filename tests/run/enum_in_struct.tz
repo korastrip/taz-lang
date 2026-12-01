@@ -1,0 +1,25 @@
+@imp "tz/io"
+
+enum State {
+  idle
+  running(pid: int)
+}
+
+struct Task {
+  name: str
+  state: State
+}
+
+fn describe(t: Task) -> str {
+  match (t.state) {
+    .idle => "{t.name}: idle"
+    .running(p) => "{t.name}: running as {p}"
+  }
+}
+
+fn main() {
+  t = Task{name: "build", state: State.idle}
+  io.print(describe(t))
+  t.state = State.running(42)
+  io.print(describe(t))
+}

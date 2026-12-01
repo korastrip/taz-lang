@@ -1,0 +1,16 @@
+@imp "tz/io"
+
+struct Config {
+  name: str
+  retries: int
+  verbose: bool
+}
+
+fn main() {
+  c = Config{
+    name: "prod",
+    retries: 3,
+    verbose: false
+  }
+  io.print("{c.name} {c.retries} {c.verbose}")
+}

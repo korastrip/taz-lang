@@ -1,0 +1,74 @@
+// pending: stdlib module not yet checked by the compiler
+@imp "tz/io"
+@imp "tz/chaos"
+@imp "tz/time"
+
+fn main() {
+  chaos.seed(42)
+  first: [int] = []
+  i = 0
+  while (i < 5) {
+    first.push(chaos.int(1...100))
+    i += 1
+  }
+  io.print("seed 42: {first[0]} {first[1]} {first[2]} {first[3]} {first[4]}")
+  chaos.seed(-7)
+  io.print("seed -7: {chaos.int(1...6)} {chaos.int(1...6)} {chaos.int(1...6)} {chaos.int(1...6)} {chaos.int(1...6)}")
+  inrange = true
+  seen = [false, false, false, false, false, false]
+  heads = 0
+  i = 0
+  while (i < 2000) {
+    v = chaos.int(1...6)
+    if (v < 1 || v > 6) {
+      inrange = false
+    } else {
+      seen[v - 1] = true
+    }
+    w = chaos.int(-3..<2)
+    if (w < -3 || w >= 2) {
+      inrange = false
+    }
+    f = chaos.float()
+    if (f < 0.0 || f >= 1.0) {
+      inrange = false
+    }
+    if (chaos.bool()) {
+      heads += 1
+    }
+    i += 1
+  }
+  all = seen[0] && seen[1] && seen[2] && seen[3] && seen[4] && seen[5]
+  io.print("ranges ok: {inrange} all faces: {all} both sides: {heads > 0 && heads < 2000}")
+  io.print("single: {chaos.int(5...5)} {chaos.int(5..<6)}")
+  l = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+  chaos.shuffle(l)
+  sum = 0
+  for (x in l) {
+    sum += x
+  }
+  present = true
+  for (want in 1...10) {
+    found = false
+    for (x in l) {
+      if (x == want) {
+        found = true
+      }
+    }
+    present = present && found
+  }
+  io.print("shuffle keeps elements: {len(l)} {sum} {present}")
+  p = chaos.pick(["a", "b", "c"])
+  io.print("pick ok: {p == "a" || p == "b" || p == "c"}")
+  match (chaos.fail(0.0)) {
+    err(e) => io.print("unexpected")
+    _ => io.print("fail(0.0) never fails")
+  }
+  match (chaos.fail(1.0)) {
+    err(e) => io.print(e)
+    _ => io.print("unexpected")
+  }
+  t0 = time.ms()
+  chaos.delay(5...10)
+  io.print("delayed: {time.ms() - t0 >= 5}")
+}

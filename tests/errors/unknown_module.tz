@@ -1,0 +1,4 @@
+@imp "tz/nope"
+
+fn main() {
+}

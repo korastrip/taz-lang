@@ -1,0 +1,14 @@
+@imp "tz/io"
+
+// SPEC section 4 example: the offending line starts at column 1, so the
+// expected position is 12:9 exactly as in the spec.
+fn main() {
+  nom = "taz"
+  total = 0
+  for (i in 1...3) {
+    total += i
+  }
+  // next line is line 12
+total = total + nom
+  io.print("{total}")
+}

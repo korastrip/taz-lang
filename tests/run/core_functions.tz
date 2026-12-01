@@ -1,0 +1,56 @@
+@imp "tz/io"
+
+fn fib(n: int) -> int {
+  if (n < 2) {
+    return n
+  }
+  fib(n - 1) + fib(n - 2)
+}
+
+fn fact(n: int) -> int {
+  if (n <= 1) {
+    return 1
+  }
+  n * fact(n - 1)
+}
+
+fn add3(a: int, b: int, c: int) {
+  a + b + c
+}
+
+fn greet(name: str) {
+  io.print("hello {name}")
+}
+
+fn sign(x: int) {
+  if (x < 0) {
+    return -1
+  }
+  if (x == 0) {
+    return 0
+  }
+  1
+}
+
+fn is_even(n: int) -> bool {
+  if (n == 0) {
+    return true
+  }
+  is_odd(n - 1)
+}
+
+fn is_odd(n: int) -> bool {
+  if (n == 0) {
+    return false
+  }
+  is_even(n - 1)
+}
+
+fn main() {
+  io.print("{fib(20)}")
+  io.print("{fact(20)}")
+  io.print("{add3(1, 2, 3)}")
+  greet("taz")
+  io.print("{sign(-5)} {sign(0)} {sign(9)}")
+  io.print("{is_even(10)} {is_odd(7)} {is_even(3)}")
+}

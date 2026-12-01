@@ -1,0 +1,8 @@
+// pending: if/else used as an expression is not specified in SPEC/DESIGN
+@imp "tz/io"
+
+fn main() {
+  n = 7
+  kind = if (n % 2 == 0) { "even" } else { "odd" }
+  io.print(kind)
+}

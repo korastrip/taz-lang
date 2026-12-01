@@ -1,0 +1,31 @@
+// tz/chaos: randomness and controlled disorder. xoshiro256** seeded from the
+// OS unless seed(n) is called. fail and delay compile to nothing in
+// `taz build` without --chaos.
+
+pub extern fn seed(n: int) -> void
+pub extern fn int(r: range) -> int
+pub extern fn float() -> float
+pub extern fn bool() -> bool
+pub extern fn fail(p: float) -> void!
+pub extern fn delay(r: range) -> void
+extern fn below(n: int) -> int
+
+// A random element of l; panics on an empty list.
+pub fn pick[T](l: [T]) -> T {
+  if (len(l) == 0) {
+    panic("chaos.pick: empty list")
+  }
+  l[below(len(l))]
+}
+
+// Shuffles l in place (Fisher-Yates).
+pub fn shuffle[T](l: [T]) {
+  i = len(l) - 1
+  while (i > 0) {
+    j = below(i + 1)
+    t = l[i]
+    l[i] = l[j]
+    l[j] = t
+    i -= 1
+  }
+}

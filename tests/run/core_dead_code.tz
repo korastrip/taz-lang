@@ -1,0 +1,18 @@
+@imp "tz/io"
+
+// scripts/quality.sh checks that functions named dead_* never reach the emitted C.
+fn dead_unused() {
+  io.print("never called")
+}
+
+fn dead_only_called_by_dead() {
+  dead_unused()
+}
+
+fn used(x: int) {
+  x + 1
+}
+
+fn main() {
+  io.print("{used(1)}")
+}

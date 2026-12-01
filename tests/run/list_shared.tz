@@ -1,0 +1,17 @@
+@imp "tz/io"
+
+fn append_twice(l: [int], v: int) {
+  l.push(v)
+  l.push(v)
+}
+
+fn main() {
+  a = [1, 2]
+  b = a
+  b.push(3)
+  io.print("{len(a)} {len(b)}")
+  append_twice(a, 9)
+  io.print("{len(a)} {a[4]}")
+  b[0] = 100
+  io.print("{a[0]}")
+}

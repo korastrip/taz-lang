@@ -1,0 +1,7 @@
+@imp "tz/io"
+
+fn main() {
+  n = 1
+  x = n + 2.5
+  io.print("{x}")
+}

@@ -1,0 +1,10 @@
+point 4 -3 manhattan 7
+rect area 50 contains true
+shapes: square 3, rect 2x7, circle 2, dot total 35
+fib(50) = 12586269025
+gcd = 21
+25 primes below 100, sum 1060
+ratio ok 10
+ratio error: division by zero
+eval = 20
+dot at 3

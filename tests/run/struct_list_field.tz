@@ -1,0 +1,25 @@
+@imp "tz/io"
+
+struct Bag {
+  label: str
+  items: [str]
+}
+
+fn Bag.add(self, s: str) {
+  self.items.push(s)
+}
+
+fn Bag.count(self) -> int {
+  len(self.items)
+}
+
+fn main() {
+  b = Bag{label: "fruits", items: []}
+  b.add("apple")
+  b.add("pear")
+  io.print("{b.label}: {b.count()}")
+  bags = [b, Bag{label: "empty", items: []}]
+  for (x in bags) {
+    io.print("{x.label} {x.count()}")
+  }
+}

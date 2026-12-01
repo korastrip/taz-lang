@@ -1,0 +1,218 @@
+@imp "tz/io"
+
+// A ~200-line script used by scripts/bench_run.sh to measure cold and cached
+// `taz run` times (SPEC 6: 150 ms cold with TinyCC, 10 ms cached overhead).
+// It does little work at runtime: the point is the size of the source.
+
+struct Point {
+  x: int
+  y: int
+}
+
+struct Rect {
+  min: Point
+  max: Point
+}
+
+enum Shape {
+  square(side: int)
+  rect(w: int, h: int)
+  circle(r: int)
+  dot
+}
+
+enum Token {
+  num(v: int)
+  plus
+  minus
+  times
+}
+
+fn Point.add(self, o: Point) -> Point {
+  Point{x: self.x + o.x, y: self.y + o.y}
+}
+
+fn Point.manhattan(self) -> int {
+  abs(self.x) + abs(self.y)
+}
+
+fn Rect.area(self) -> int {
+  (self.max.x - self.min.x) * (self.max.y - self.min.y)
+}
+
+fn Rect.contains(self, p: Point) -> bool {
+  p.x >= self.min.x && p.x <= self.max.x && p.y >= self.min.y && p.y <= self.max.y
+}
+
+fn abs(x: int) -> int {
+  if (x < 0) {
+    return -x
+  }
+  x
+}
+
+fn area(s: Shape) -> int {
+  match (s) {
+    .square(a) => a * a
+    .rect(w, h) => w * h
+    .circle(r) => 3 * r * r
+    .dot => 0
+  }
+}
+
+fn shape_name(s: Shape) -> str {
+  match (s) {
+    .square(a) => "square {a}"
+    .rect(w, h) => "rect {w}x{h}"
+    .circle(r) => "circle {r}"
+    .dot => "dot"
+  }
+}
+
+fn fib(n: int) -> int {
+  if (n < 2) {
+    return n
+  }
+  a = 0
+  b = 1
+  for (i in 2...n) {
+    t = a + b
+    a = b
+    b = t
+  }
+  b
+}
+
+fn gcd(a: int, b: int) -> int {
+  x = a
+  y = b
+  while (y != 0) {
+    t = x % y
+    x = y
+    y = t
+  }
+  x
+}
+
+fn is_prime(n: int) -> bool {
+  if (n < 2) {
+    return false
+  }
+  d = 2
+  while (d * d <= n) {
+    if (n % d == 0) {
+      return false
+    }
+    d += 1
+  }
+  true
+}
+
+fn primes_below(n: int) -> [int] {
+  out: [int] = []
+  for (i in 2..<n) {
+    if (is_prime(i)) {
+      out.push(i)
+    }
+  }
+  out
+}
+
+fn sum(l: [int]) -> int {
+  s = 0
+  for (x in l) {
+    s += x
+  }
+  s
+}
+
+fn join(l: [str], sep: str) -> str {
+  out = ""
+  first = true
+  for (s in l) {
+    if (!first) {
+      out = out + sep
+    }
+    out = out + s
+    first = false
+  }
+  out
+}
+
+fn safe_div(a: int, b: int) -> int! {
+  if (b == 0) {
+    return err("division by zero")
+  }
+  a / b
+}
+
+fn ratio(a: int, b: int, c: int) -> int! {
+  x = try safe_div(a, b)
+  try safe_div(x, c)
+}
+
+fn eval(tokens: [Token]) -> int {
+  acc = 0
+  op = 0
+  for (t in tokens) {
+    match (t) {
+      .num(v) => {
+        if (op == 0) {
+          acc += v
+        } else if (op == 1) {
+          acc -= v
+        } else {
+          acc *= v
+        }
+      }
+      .plus => op = 0
+      .minus => op = 1
+      .times => op = 2
+    }
+  }
+  acc
+}
+
+fn find(l: [str], needle: str) -> int? {
+  i = 0
+  for (s in l) {
+    if (s == needle) {
+      return i
+    }
+    i += 1
+  }
+  none
+}
+
+fn main() {
+  p0 = Point{x: 3, y: -4}
+  p = p0.add(Point{x: 1, y: 1})
+  io.print("point {p.x} {p.y} manhattan {p.manhattan()}")
+  r = Rect{min: Point{x: 0, y: 0}, max: Point{x: 10, y: 5}}
+  io.print("rect area {r.area()} contains {r.contains(Point{x: 2, y: 2})}")
+  shapes = [Shape.square(3), Shape.rect(2, 7), Shape.circle(2), Shape.dot]
+  total = 0
+  names: [str] = []
+  for (s in shapes) {
+    total += area(s)
+    names.push(shape_name(s))
+  }
+  joined = join(names, ", ")
+  io.print("shapes: {joined} total {total}")
+  io.print("fib(50) = {fib(50)}")
+  io.print("gcd = {gcd(1071, 462)}")
+  ps = primes_below(100)
+  io.print("{len(ps)} primes below 100, sum {sum(ps)}")
+  for (args in [[100, 5, 2], [1, 0, 1]]) {
+    match (ratio(args[0], args[1], args[2])) {
+      ok(v) => io.print("ratio ok {v}")
+      err(e) => io.print("ratio error: {e}")
+    }
+  }
+  toks = [Token.num(2), Token.plus, Token.num(3), Token.times, Token.num(4)]
+  io.print("eval = {eval(toks)}")
+  match (find(names, "dot")) {
+    none => io.print("dot not found")
+    i => io.print("dot at {i}")
+  }
+}

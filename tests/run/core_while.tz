@@ -1,0 +1,33 @@
+@imp "tz/io"
+
+fn main() {
+  i = 0
+  sum = 0
+  while (true) {
+    i += 1
+    if (i > 10) {
+      break
+    }
+    if (i % 2 == 0) {
+      continue
+    }
+    sum += i
+  }
+  io.print("{sum}")
+  n = 27
+  steps = 0
+  while (n != 1) {
+    if (n % 2 == 0) {
+      n = n / 2
+    } else {
+      n = 3 * n + 1
+    }
+    steps += 1
+  }
+  io.print("{steps}")
+  k = 0
+  while (k < 0) {
+    io.print("never")
+  }
+  io.print("done")
+}

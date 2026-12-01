@@ -1,0 +1,14 @@
+// pending: ptr[T] operations and @impc declaration syntax not decided
+@imp "tz/io"
+@impc "stdlib.h"
+
+extern fn calloc(n: int, size: int) -> ptr[void]
+extern fn free(p: ptr[void])
+
+fn main() {
+  unsafe {
+    p = calloc(4, 8)
+    free(p)
+  }
+  io.print("freed")
+}

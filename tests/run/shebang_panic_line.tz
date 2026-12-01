@@ -1,0 +1,9 @@
+#!/usr/bin/env taz
+@imp "tz/io"
+
+// line numbers count the shebang line
+fn main() {
+  z = 0
+  x = 1 / z
+  io.print("{x}")
+}

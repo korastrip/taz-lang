@@ -1,0 +1,22 @@
+@imp "tz/io"
+
+fn greet(name: str) -> str! {
+  if (len(name) == 0) {
+    return err("empty name")
+  }
+  "hello {name}"
+}
+
+fn twice(name: str) -> str! {
+  g = try greet(name)
+  g + "!" + g
+}
+
+fn main() {
+  for (n in ["ana", ""]) {
+    match (twice(n)) {
+      ok(s) => io.print(s)
+      err(e) => io.print("failed: {e}")
+    }
+  }
+}

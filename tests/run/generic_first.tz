@@ -1,0 +1,24 @@
+@imp "tz/io"
+
+fn first[T](l: [T]) -> T? {
+  if (len(l) == 0) {
+    return none
+  }
+  l[0]
+}
+
+fn main() {
+  match (first([3, 4])) {
+    none => io.print("empty")
+    v => io.print("int {v}")
+  }
+  match (first(["x", "y"])) {
+    none => io.print("empty")
+    v => io.print("str {v}")
+  }
+  e: [float] = []
+  match (first(e)) {
+    none => io.print("empty")
+    v => io.print("float {v}")
+  }
+}

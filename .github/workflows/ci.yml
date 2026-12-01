@@ -1,0 +1,93 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  unix:
+    name: ${{ matrix.os }} ${{ matrix.cc }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, cc: gcc }
+          - { os: ubuntu-24.04, cc: clang }
+          - { os: ubuntu-24.04-arm, cc: gcc }
+          - { os: ubuntu-24.04-arm, cc: clang }
+          - { os: macos-15, cc: clang }
+          - { os: macos-15-intel, cc: clang }
+    env:
+      CC: ${{ matrix.cc }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tcc and valgrind
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tcc libtcc-dev valgrind clang sqlite3 libsqlite3-dev
+
+      - name: Build
+        run: make CC=$CC
+
+      - name: Golden tests
+        run: make CC=$CC test
+
+      - name: C quality (strict flags, sanitizers, valgrind on Linux)
+        run: make CC=$CC quality
+
+      - name: Fuzz (sanitizer build of the compiler)
+        run: |
+          make CC=$CC BUILD=build/fuzz CFLAGS_EXTRA="-fsanitize=address,undefined -fno-sanitize-recover=all -g -O1"
+          scripts/fuzz.sh build/fuzz/taz 1500
+
+      - name: Upload fuzz crashes
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-crashes-${{ matrix.os }}-${{ matrix.cc }}
+          path: fuzz/crashes/
+          if-no-files-found: ignore
+
+      - name: taz run timings
+        run: scripts/bench_run.sh build/taz
+
+  windows:
+    name: ${{ matrix.os }} msvc ${{ matrix.arch }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2022, arch: x64 }
+          - { os: windows-11-arm, arch: arm64 }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${{ matrix.arch }}
+
+      - name: Build
+        shell: cmd
+        run: build.bat
+
+      # Git's coreutils ship a `link` that shadows MSVC's link.exe in bash steps.
+      - name: Hide GNU link
+        shell: bash
+        run: if [ -f /usr/bin/link ]; then mv /usr/bin/link /usr/bin/link.gnu; fi
+
+      - name: Golden tests
+        shell: bash
+        run: scripts/run_tests.sh build/taz.exe
+
+      - name: Emitted C under MSVC /W4 /WX
+        shell: bash
+        env:
+          QUALITY_CC: cl
+        run: scripts/quality.sh build/taz.exe

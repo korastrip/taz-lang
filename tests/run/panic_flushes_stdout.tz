@@ -1,0 +1,10 @@
+@imp "tz/io"
+
+fn main() {
+  for (i in 1...200) {
+    io.print("line {i}")
+  }
+  zero = 0
+  x = 1 / zero
+  io.print("after {x}")
+}

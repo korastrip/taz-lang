@@ -1,0 +1,11 @@
+@imp "tz/io"
+
+fn get(l: [str], i: int) -> str {
+  l[i]
+}
+
+fn main() {
+  names = ["ana", "bob"]
+  io.print(get(names, 1))
+  io.print(get(names, 2))
+}

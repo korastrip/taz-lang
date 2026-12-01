@@ -1,0 +1,12 @@
+@imp "tz/io"
+
+fn main() {
+  names: [str] = []
+  io.print("{len(names)}")
+  names.push("ana")
+  names.push("bob")
+  for (n in names) {
+    io.print(n)
+  }
+  io.print("{len(names)}")
+}

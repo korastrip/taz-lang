@@ -1,0 +1,4 @@
+float_literal_dot.tz:2:7: error: a float literal needs a digit after the dot
+      x = 1.
+          ^~
+hint: write 1.0

@@ -1,0 +1,23 @@
+@imp "tz/io"
+
+fn lookup(key: str) -> str? {
+  if (key == "home") {
+    return "/home/taz"
+  }
+  none
+}
+
+fn main() {
+  for (k in ["home", "nowhere"]) {
+    match (lookup(k)) {
+      none => io.print("{k}: unset")
+      v => io.print("{k}: {v}")
+    }
+  }
+  o: str? = none
+  o = "later"
+  match (o) {
+    none => io.print("still none")
+    s => io.print(s)
+  }
+}

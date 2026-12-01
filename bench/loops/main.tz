@@ -1,0 +1,44 @@
+@imp "tz/io"
+
+// Integer loops with checked arithmetic: a sum of squares kept below 10^12 by a
+// data-dependent branch (so C compilers cannot replace the loop with a formula),
+// then the longest Collatz chain below 300000.
+
+fn sumsq(n: int) -> int {
+  total = 0
+  for (i in 1...n) {
+    total += i * i
+    if (total > 1000000000000) {
+      total -= 999999999989
+    }
+  }
+  total
+}
+
+fn collatz(start: int) -> int {
+  n = start
+  steps = 0
+  while (n != 1) {
+    if (n % 2 == 0) {
+      n = n / 2
+    } else {
+      n = 3 * n + 1
+    }
+    steps += 1
+  }
+  steps
+}
+
+fn main() {
+  s = sumsq(20000000)
+  best = 0
+  bestn = 0
+  for (i in 1..<300000) {
+    c = collatz(i)
+    if (c > best) {
+      best = c
+      bestn = i
+    }
+  }
+  io.print("{s} {bestn} {best}")
+}

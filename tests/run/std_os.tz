@@ -1,0 +1,46 @@
+// pending: stdlib module not yet checked by the compiler
+@imp "tz/io"
+@imp "tz/os"
+@imp "tz/string"
+
+fn main() -> int {
+  args = os.args()
+  io.print("{len(args)}: {string.join(args, "|")}")
+  io.print(os.env("TAZ_STD_OS_VAR").or("missing"))
+  match (os.setenv("TAZ_STD_OS_VAR", "valeur é")) {
+    err(e) => io.print(e)
+    _ => {}
+  }
+  io.print(os.env("TAZ_STD_OS_VAR").or("missing"))
+  match (os.unsetenv("TAZ_STD_OS_VAR")) {
+    err(e) => io.print(e)
+    _ => {}
+  }
+  io.print(os.env("TAZ_STD_OS_VAR").or("missing"))
+  match (os.setenv("A=B", "x")) {
+    err(e) => io.print(e)
+    _ => io.print("unexpected")
+  }
+  match (os.run("sh", ["-c", "echo out; echo err >&2; exit 3"])) {
+    ok(o) => io.print("code {o.code} out [{string.trim(o.stdout)}] err [{string.trim(o.stderr)}]")
+    err(e) => io.print(e)
+  }
+  match (os.run("taz-no-such-command", [])) {
+    ok(o) => io.print("unexpected")
+    err(e) => io.print(e)
+  }
+  match (os.sh("echo hello")) {
+    ok(o) => io.print("sh: {string.trim(o.stdout)} {o.code}")
+    err(e) => io.print(e)
+  }
+  match (os.cwd()) {
+    ok(c) => io.print("cwd ends with run: {string.suffix(c, "run")}")
+    err(e) => io.print(e)
+  }
+  n = os.name()
+  known = n == "linux" || n == "macos" || n == "windows" || n == "freebsd" || n == "unix"
+  io.print("name known: {known}")
+  io.print("bye")
+  os.exit(7)
+  0
+}

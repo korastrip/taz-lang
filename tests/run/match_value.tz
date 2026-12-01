@@ -1,0 +1,11 @@
+@imp "tz/io"
+
+fn main() {
+  n = 4
+  word = match (n) {
+    1 => "one"
+    4 => "four"
+    _ => "?"
+  }
+  io.print(word)
+}

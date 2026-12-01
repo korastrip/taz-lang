@@ -1,0 +1,130 @@
+/* Source files and error reporting in the SPEC section 4 format:
+
+   file.tz:12:9: error: cannot add int and str
+       total = total + nom
+               ^~~~~~~~~~~
+   hint: convert with str(total) or int(nom)
+*/
+#include "taz.h"
+
+int diag_errors = 0;
+bool diag_quiet = false;
+
+SrcFile *src_new(const char *path, char *text, size_t len) {
+    SrcFile *f = (SrcFile *)xcalloc(1, sizeof(SrcFile));
+    Vec starts;
+    size_t i;
+    f->path = xstrdup(path);
+    f->text = text;
+    f->len = len;
+    memset(&starts, 0, sizeof starts);
+    f->line_starts = NULL;
+    /* line_starts[k] = offset of line k+1 */
+    {
+        int n = 1;
+        int k = 0;
+        for (i = 0; i < len; i++) {
+            if (text[i] == '\n') {
+                n++;
+            }
+        }
+        f->line_starts = (int *)xmalloc((size_t)(n + 1) * sizeof(int));
+        f->line_starts[k++] = 0;
+        for (i = 0; i < len; i++) {
+            if (text[i] == '\n') {
+                f->line_starts[k++] = (int)(i + 1);
+            }
+        }
+        f->line_starts[k] = (int)len + 1;
+        f->nlines = n;
+    }
+    return f;
+}
+
+const char *src_line(SrcFile *f, int line, int *len_out) {
+    const char *s;
+    int n;
+    if (line < 1 || line > f->nlines) {
+        *len_out = 0;
+        return "";
+    }
+    s = f->text + f->line_starts[line - 1];
+    n = 0;
+    while ((size_t)(s - f->text) + (size_t)n < f->len && s[n] != '\n') {
+        n++;
+    }
+    if (n > 0 && s[n - 1] == '\r') {
+        n--;
+    }
+    *len_out = n;
+    return s;
+}
+
+void diag_error(SrcFile *f, int line, int col, int len, const char *hint, const char *fmt, ...) {
+    va_list ap;
+    Buf b;
+    diag_errors++;
+    if (diag_quiet) {
+        return;
+    }
+    buf_init(&b);
+    va_start(ap, fmt);
+    if (f) {
+        buf_printf(&b, "%s:%d:%d: error: ", f->path, line, col);
+    } else {
+        buf_puts(&b, "taz: error: ");
+    }
+    buf_vprintf(&b, fmt, ap);
+    va_end(ap);
+    buf_putc(&b, '\n');
+    if (f && line >= 1 && line <= f->nlines) {
+        int ll;
+        const char *ls = src_line(f, line, &ll);
+        int i;
+        int c0 = col - 1;
+        if (c0 < 0) {
+            c0 = 0;
+        }
+        if (c0 > ll) {
+            c0 = ll;
+        }
+        if (len < 1) {
+            len = 1;
+        }
+        if (c0 + len > ll && ll > c0) {
+            len = ll - c0;
+        }
+        if (len < 1) {
+            len = 1;
+        }
+        buf_puts(&b, "    ");
+        buf_add(&b, ls, (size_t)ll);
+        buf_puts(&b, "\n    ");
+        for (i = 0; i < c0; i++) {
+            buf_putc(&b, ls[i] == '\t' ? '\t' : ' ');
+        }
+        buf_putc(&b, '^');
+        for (i = 1; i < len; i++) {
+            buf_putc(&b, '~');
+        }
+        buf_putc(&b, '\n');
+    }
+    if (hint) {
+        buf_printf(&b, "hint: %s\n", hint);
+    }
+    fputs(buf_cstr(&b), stderr);
+    buf_free(&b);
+}
+
+void diag_plain(const char *fmt, ...) {
+    va_list ap;
+    diag_errors++;
+    if (diag_quiet) {
+        return;
+    }
+    fputs("taz: error: ", stderr);
+    va_start(ap, fmt);
+    vfprintf(stderr, fmt, ap);
+    va_end(ap);
+    fputc('\n', stderr);
+}

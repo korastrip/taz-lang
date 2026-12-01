@@ -1,0 +1,201 @@
+// tz/sqlite: reference wrapper around the SQLite C library. Pointers stay in
+// C; databases close and statements finalize when their last reference goes.
+
+@imp "tz/string"
+
+pub extern type Db
+extern type Stmt
+
+extern fn dbopen(path: str) -> Db
+extern fn dbok(db: Db) -> bool
+extern fn dberr(db: Db) -> str
+extern fn dbexec(db: Db, sql: str) -> void!
+extern fn changes(db: Db) -> int
+extern fn lastid(db: Db) -> int
+extern fn prepare(db: Db, sql: str) -> Stmt
+extern fn stok(st: Stmt) -> bool
+extern fn sterr(st: Stmt) -> str
+extern fn bindnull(st: Stmt, i: int) -> void!
+extern fn bindint(st: Stmt, i: int, v: int) -> void!
+extern fn bindfloat(st: Stmt, i: int, v: float) -> void!
+extern fn bindtext(st: Stmt, i: int, v: str) -> void!
+extern fn bindblob(st: Stmt, i: int, v: str) -> void!
+extern fn step(st: Stmt) -> bool!
+extern fn colcount(st: Stmt) -> int
+extern fn colname(st: Stmt, i: int) -> str
+extern fn coltype(st: Stmt, i: int) -> int
+extern fn colint(st: Stmt, i: int) -> int
+extern fn colfloat(st: Stmt, i: int) -> float
+extern fn coltext(st: Stmt, i: int) -> str
+
+pub enum Value {
+  null
+  int(v: int)
+  float(v: float)
+  text(v: str)
+  blob(v: str)
+}
+
+pub struct Row {
+  cols: [str]
+  vals: [Value]
+}
+
+pub fn open(path: str) -> Db! {
+  db = dbopen(path)
+  if (!dbok(db)) {
+    return err(dberr(db))
+  }
+  db
+}
+
+// Runs one or more SQL statements without parameters.
+pub fn Db.exec(self, sql: str) -> void! {
+  dbexec(self, sql)
+}
+
+// Runs one statement with ? parameters; returns the number of changed rows.
+pub fn Db.execwith(self, sql: str, args: [Value]) -> int! {
+  st = try prepared(self, sql, args)
+  while (try step(st)) {
+  }
+  changes(self)
+}
+
+pub fn Db.query(self, sql: str) -> [Row]! {
+  args: [Value] = []
+  self.querywith(sql, args)
+}
+
+pub fn Db.querywith(self, sql: str, args: [Value]) -> [Row]! {
+  st = try prepared(self, sql, args)
+  n = colcount(st)
+  cols: [str] = []
+  i = 0
+  while (i < n) {
+    cols.push(colname(st, i))
+    i += 1
+  }
+  rows: [Row] = []
+  while (try step(st)) {
+    vals: [Value] = []
+    k = 0
+    while (k < n) {
+      vals.push(column(st, k))
+      k += 1
+    }
+    rows.push(Row{cols: cols, vals: vals})
+  }
+  rows
+}
+
+pub fn Db.lastid(self) -> int {
+  lastid(self)
+}
+
+pub fn Db.changes(self) -> int {
+  changes(self)
+}
+
+fn prepared(db: Db, sql: str, args: [Value]) -> Stmt! {
+  st = prepare(db, sql)
+  if (!stok(st)) {
+    return err(sterr(st))
+  }
+  i = 0
+  while (i < len(args)) {
+    match (args[i]) {
+      Value.null => try bindnull(st, i + 1)
+      Value.int(v) => try bindint(st, i + 1, v)
+      Value.float(v) => try bindfloat(st, i + 1, v)
+      Value.text(v) => try bindtext(st, i + 1, v)
+      Value.blob(v) => try bindblob(st, i + 1, v)
+    }
+    i += 1
+  }
+  st
+}
+
+fn column(st: Stmt, i: int) -> Value {
+  t = coltype(st, i)
+  if (t == 1) {
+    return Value.int(colint(st, i))
+  }
+  if (t == 2) {
+    return Value.float(colfloat(st, i))
+  }
+  if (t == 3) {
+    return Value.text(coltext(st, i))
+  }
+  if (t == 4) {
+    return Value.blob(coltext(st, i))
+  }
+  Value.null
+}
+
+fn Row.index(self, col: str) -> int {
+  i = 0
+  while (i < len(self.cols)) {
+    if (self.cols[i] == col) {
+      return i
+    }
+    i += 1
+  }
+  panic("sqlite: no column named '{col}'")
+  -1
+}
+
+pub fn Row.get(self, col: str) -> Value {
+  self.vals[self.index(col)]
+}
+
+pub fn Row.isnull(self, col: str) -> bool {
+  match (self.get(col)) {
+    Value.null => true
+    _ => false
+  }
+}
+
+// Text of the column; numbers are formatted, NULL gives "".
+pub fn Row.str(self, col: str) -> str {
+  match (self.get(col)) {
+    Value.null => ""
+    Value.int(v) => "{v}"
+    Value.float(v) => "{v}"
+    Value.text(v) => v
+    Value.blob(v) => v
+  }
+}
+
+// Integer value of the column; floats are truncated, NULL and non-numeric text give 0.
+pub fn Row.int(self, col: str) -> int {
+  match (self.get(col)) {
+    Value.int(v) => v
+    Value.float(v) => int(v)
+    Value.text(v) => intof(v)
+    _ => 0
+  }
+}
+
+pub fn Row.float(self, col: str) -> float {
+  match (self.get(col)) {
+    Value.int(v) => float(v)
+    Value.float(v) => v
+    Value.text(v) => floatof(v)
+    _ => 0.0
+  }
+}
+
+fn intof(s: str) -> int {
+  match (string.parseint(string.trim(s))) {
+    ok(v) => v
+    err(e) => 0
+  }
+}
+
+fn floatof(s: str) -> float {
+  match (string.parsefloat(string.trim(s))) {
+    ok(v) => v
+    err(e) => 0.0
+  }
+}

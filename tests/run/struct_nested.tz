@@ -1,0 +1,23 @@
+@imp "tz/io"
+
+struct Point {
+  x: int
+  y: int
+}
+
+struct Rect {
+  min: Point
+  max: Point
+  name: str
+}
+
+fn Rect.area(self) -> int {
+  (self.max.x - self.min.x) * (self.max.y - self.min.y)
+}
+
+fn main() {
+  r = Rect{min: Point{x: 1, y: 1}, max: Point{x: 4, y: 3}, name: "r1"}
+  io.print("{r.name} {r.area()}")
+  r.max.x = 11
+  io.print("{r.area()} {r.max.x}")
+}

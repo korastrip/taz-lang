@@ -1,0 +1,8 @@
+@imp "tz/io"
+
+fn main() {
+  l: [int] = []
+  io.print("empty")
+  l[0] = 1
+  io.print("after")
+}

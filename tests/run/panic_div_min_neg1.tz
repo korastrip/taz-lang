@@ -1,0 +1,9 @@
+@imp "tz/io"
+
+fn main() {
+  min = -9223372036854775807 - 1
+  d = -1
+  io.print("{min / 1}")
+  q = min / d
+  io.print("after {q}")
+}

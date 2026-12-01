@@ -1,0 +1,8 @@
+@imp "tz/io"
+@imp "./mod_chain/a"
+@imp "./mod_chain/c"
+
+// diamond: main -> a -> {b, c}, b -> c, main -> c
+fn main() {
+  io.print("{a.run()} {c.value()}")
+}

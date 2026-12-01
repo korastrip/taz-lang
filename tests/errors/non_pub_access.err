@@ -1,0 +1,4 @@
+non_pub_access.tz:4:7: error: 'secret' is not public in module lib
+      x = lib.secret()
+          ^~~~~~~~~~
+hint: mark it 'pub' to export it

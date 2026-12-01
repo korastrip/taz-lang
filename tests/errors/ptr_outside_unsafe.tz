@@ -1,0 +1,8 @@
+// pending: extern fn / ptr[T] syntax for raw C imports not decided
+@impc "stdlib.h"
+
+extern fn malloc(n: int) -> ptr[void]
+
+fn main() {
+  p = malloc(8)
+}

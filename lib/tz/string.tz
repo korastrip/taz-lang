@@ -1,0 +1,312 @@
+// tz/string: everyday text functions. Inputs are never mutated. Offsets are
+// byte offsets; chars, count, codes and the pad functions work on UTF-8
+// code points (an invalid byte counts as one character).
+
+pub extern fn join(parts: [str], sep: str) -> str
+pub extern fn upper(s: str) -> str
+pub extern fn lower(s: str) -> str
+pub extern fn fromcode(code: int) -> str
+pub extern fn parsefloat(s: str) -> float!
+extern fn findat(s: str, sub: str, from: int) -> int
+extern fn findlastraw(s: str, sub: str) -> int
+
+pub fn in(s: str, sub: str) -> bool {
+  findat(s, sub, 0) >= 0
+}
+
+pub fn find(s: str, sub: str) -> int? {
+  i = findat(s, sub, 0)
+  if (i < 0) {
+    return none
+  }
+  i
+}
+
+pub fn findlast(s: str, sub: str) -> int? {
+  i = findlastraw(s, sub)
+  if (i < 0) {
+    return none
+  }
+  i
+}
+
+pub fn prefix(s: str, p: str) -> bool {
+  if (len(p) > len(s)) {
+    return false
+  }
+  i = 0
+  while (i < len(p)) {
+    if (s[i] != p[i]) {
+      return false
+    }
+    i += 1
+  }
+  true
+}
+
+pub fn suffix(s: str, p: str) -> bool {
+  if (len(p) > len(s)) {
+    return false
+  }
+  off = len(s) - len(p)
+  i = 0
+  while (i < len(p)) {
+    if (s[off + i] != p[i]) {
+      return false
+    }
+    i += 1
+  }
+  true
+}
+
+pub fn cutprefix(s: str, p: str) -> str {
+  if (len(p) > 0 && prefix(s, p)) {
+    return s.slice(len(p), len(s))
+  }
+  s
+}
+
+pub fn cutsuffix(s: str, p: str) -> str {
+  if (len(p) > 0 && suffix(s, p)) {
+    return s.slice(0, len(s) - len(p))
+  }
+  s
+}
+
+// split("a,b,,c", ",") is ["a", "b", "", "c"]; an empty separator splits into characters.
+pub fn split(s: str, sep: str) -> [str] {
+  if (len(sep) == 0) {
+    return chars(s)
+  }
+  out: [str] = []
+  start = 0
+  while (true) {
+    i = findat(s, sep, start)
+    if (i < 0) {
+      break
+    }
+    out.push(s.slice(start, i))
+    start = i + len(sep)
+  }
+  out.push(s.slice(start, len(s)))
+  out
+}
+
+// Lines without their "\n" or "\r\n"; a final newline does not start an empty line.
+pub fn lines(s: str) -> [str] {
+  out: [str] = []
+  start = 0
+  n = len(s)
+  while (start < n) {
+    i = findat(s, "\n", start)
+    end = if (i < 0) { n } else { i }
+    stop = if (end > start && s[end - 1] == 13) { end - 1 } else { end }
+    out.push(s.slice(start, stop))
+    start = end + 1
+  }
+  out
+}
+
+// Words separated by runs of ASCII whitespace.
+pub fn words(s: str) -> [str] {
+  out: [str] = []
+  i = 0
+  n = len(s)
+  while (i < n) {
+    while (i < n && space(s[i])) {
+      i += 1
+    }
+    start = i
+    while (i < n && !space(s[i])) {
+      i += 1
+    }
+    if (i > start) {
+      out.push(s.slice(start, i))
+    }
+  }
+  out
+}
+
+fn space(b: int) -> bool {
+  b == 32 || (b >= 9 && b <= 13)
+}
+
+pub fn trim(s: str) -> str {
+  trimright(trimleft(s))
+}
+
+pub fn trimleft(s: str) -> str {
+  i = 0
+  while (i < len(s) && space(s[i])) {
+    i += 1
+  }
+  if (i == 0) {
+    return s
+  }
+  s.slice(i, len(s))
+}
+
+pub fn trimright(s: str) -> str {
+  n = len(s)
+  while (n > 0 && space(s[n - 1])) {
+    n -= 1
+  }
+  if (n == len(s)) {
+    return s
+  }
+  s.slice(0, n)
+}
+
+// Replaces every occurrence of old; an empty old returns s unchanged.
+pub fn replace(s: str, old: str, new: str) -> str {
+  if (len(old) == 0) {
+    return s
+  }
+  join(split(s, old), new)
+}
+
+pub fn repeat(s: str, n: int) -> str {
+  parts: [str] = []
+  i = 0
+  while (i < n) {
+    parts.push(s)
+    i += 1
+  }
+  join(parts, "")
+}
+
+// Pads on the left with fill (normally one character) up to width characters.
+pub fn padleft(s: str, width: int, fill: str) -> str {
+  missing = width - count(s)
+  if (missing <= 0 || len(fill) == 0) {
+    return s
+  }
+  "{repeat(fill, missing / count(fill))}{s}"
+}
+
+pub fn padright(s: str, width: int, fill: str) -> str {
+  missing = width - count(s)
+  if (missing <= 0 || len(fill) == 0) {
+    return s
+  }
+  "{s}{repeat(fill, missing / count(fill))}"
+}
+
+// Byte length of the UTF-8 sequence starting at byte i (1 for an invalid byte).
+fn seqlen(s: str, i: int) -> int {
+  b = s[i]
+  if (b < 0x80) {
+    return 1
+  }
+  n = 0
+  lo = 0x80
+  hi = 0xBF
+  if (b >= 0xC2 && b <= 0xDF) {
+    n = 2
+  } else if (b >= 0xE0 && b <= 0xEF) {
+    n = 3
+    if (b == 0xE0) {
+      lo = 0xA0
+    } else if (b == 0xED) {
+      hi = 0x9F
+    }
+  } else if (b >= 0xF0 && b <= 0xF4) {
+    n = 4
+    if (b == 0xF0) {
+      lo = 0x90
+    } else if (b == 0xF4) {
+      hi = 0x8F
+    }
+  } else {
+    return 1
+  }
+  if (i + n > len(s) || s[i + 1] < lo || s[i + 1] > hi) {
+    return 1
+  }
+  k = 2
+  while (k < n) {
+    if ((s[i + k] & 0xC0) != 0x80) {
+      return 1
+    }
+    k += 1
+  }
+  n
+}
+
+// Number of UTF-8 characters.
+pub fn count(s: str) -> int {
+  c = 0
+  i = 0
+  while (i < len(s)) {
+    i += seqlen(s, i)
+    c += 1
+  }
+  c
+}
+
+// The UTF-8 characters of s, each as a str.
+pub fn chars(s: str) -> [str] {
+  out: [str] = []
+  i = 0
+  while (i < len(s)) {
+    n = seqlen(s, i)
+    out.push(s.slice(i, i + n))
+    i += n
+  }
+  out
+}
+
+// Unicode code points of s; an invalid byte gives 0xFFFD.
+pub fn codes(s: str) -> [int] {
+  out: [int] = []
+  i = 0
+  while (i < len(s)) {
+    n = seqlen(s, i)
+    b = s[i]
+    if (n == 1) {
+      out.push(if (b < 0x80) { b } else { 0xFFFD })
+    } else if (n == 2) {
+      out.push((b & 0x1F) << 6 | (s[i + 1] & 0x3F))
+    } else if (n == 3) {
+      out.push((b & 0x0F) << 12 | (s[i + 1] & 0x3F) << 6 | (s[i + 2] & 0x3F))
+    } else {
+      out.push((b & 0x07) << 18 | (s[i + 1] & 0x3F) << 12 | (s[i + 2] & 0x3F) << 6 | (s[i + 3] & 0x3F))
+    }
+    i += n
+  }
+  out
+}
+
+// Decimal integer with an optional sign: "42", "-7", "+3".
+pub fn parseint(s: str) -> int! {
+  n = len(s)
+  i = 0
+  neg = false
+  if (n > 0 && (s[0] == 43 || s[0] == 45)) {
+    neg = s[0] == 45
+    i = 1
+  }
+  if (i >= n) {
+    return err("invalid integer")
+  }
+  v = 0
+  while (i < n) {
+    d = s[i] - 48
+    if (d < 0 || d > 9) {
+      return err("invalid integer")
+    }
+    if (neg) {
+      if (v < -922337203685477580 || (v == -922337203685477580 && d > 8)) {
+        return err("integer out of range")
+      }
+      v = v * 10 - d
+    } else {
+      if (v > 922337203685477580 || (v == 922337203685477580 && d > 7)) {
+        return err("integer out of range")
+      }
+      v = v * 10 + d
+    }
+    i += 1
+  }
+  v
+}

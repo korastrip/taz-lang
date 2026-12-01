@@ -1,0 +1,44 @@
+in: true false true
+prefix/suffix: true false true false
+taz.dev
+taz.dev
+main
+main.tz
+<a>,<b>,<>,<c>
+<>
+<a>,<b>,<>
+<h>,<é>,<l>,<l>,<o>
+<one>,<two>,<>,<three>
+
+<to>,<be>,<or>,<not>
+x + y + z
+[padded] [padded  ] [  padded]
+4
+8
+none
+a::b::c
+[]
+abc
+ababab
+[]
+00042
+é..|
+toolong
+NOËL À ZÜRICH
+école straße
+11 13
+<a>,<ñ>,<€>,<😀>
+97,241,8364,128512
+é
+parseint(42) = 42
+parseint(-17) = -17
+parseint(+3) = 3
+parseint(9223372036854775807) = 9223372036854775807
+parseint(-9223372036854775808) = -9223372036854775808
+parseint(9223372036854775808) error: integer out of range
+parseint() error: invalid integer
+parseint(-) error: invalid integer
+parseint(12a) error: invalid integer
+parseint( 1) error: invalid integer
+parsefloat = 250
+parsefloat error: invalid number

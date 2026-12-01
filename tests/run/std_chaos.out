@@ -1,0 +1,9 @@
+seed 42: 43 3 10 94 77
+seed -7: 5 5 6 2 2
+ranges ok: true all faces: true both sides: true
+single: 5 5
+shuffle keeps elements: 10 55 true
+pick ok: true
+fail(0.0) never fails
+chaos: injected failure
+delayed: true

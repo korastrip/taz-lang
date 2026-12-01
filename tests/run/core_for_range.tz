@@ -1,0 +1,42 @@
+@imp "tz/io"
+
+fn main() {
+  for (i in 1...3) {
+    io.print("closed {i}")
+  }
+  for (i in 0..<3) {
+    io.print("open {i}")
+  }
+  for (i in 5..<5) {
+    io.print("never")
+  }
+  for (i in 5...5) {
+    io.print("once {i}")
+  }
+  r = 2..<5
+  sum = 0
+  for (x in r) {
+    sum += x
+  }
+  io.print("sum {sum}")
+  count = 0
+  for (i in 1...3) {
+    for (j in 1...3) {
+      if (j > i) {
+        break
+      }
+      count += 1
+    }
+  }
+  io.print("count {count}")
+  lo = -2
+  hi = 2
+  acc = 0
+  for (i in lo...hi) {
+    if (i == 0) {
+      continue
+    }
+    acc += i * i
+  }
+  io.print("acc {acc}")
+}

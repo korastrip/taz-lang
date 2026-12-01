@@ -1,0 +1,27 @@
+@imp "tz/io"
+
+enum Msg {
+  quit
+  say(text: str)
+  move(x: int, y: int)
+}
+
+fn handle(m: Msg) {
+  match (m) {
+    .quit => io.print("bye")
+    .say(t) => io.print("says {t}")
+    .move(x, y) => {
+      d = x + y
+      io.print("moves {d}")
+    }
+  }
+}
+
+fn main() {
+  msgs = [Msg.say("hello"), Msg.move(1, 2), Msg.say("again"), Msg.quit]
+  for (m in msgs) {
+    handle(m)
+  }
+  m = Msg.say("x" + "y")
+  handle(m)
+}

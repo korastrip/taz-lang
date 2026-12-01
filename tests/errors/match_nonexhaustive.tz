@@ -1,0 +1,14 @@
+// pending: whether the compiler checks match exhaustiveness is not decided
+enum Color {
+  red
+  green
+  blue
+}
+
+fn main() {
+  c = Color.red
+  match (c) {
+    .red => c = Color.green
+    .green => c = Color.blue
+  }
+}

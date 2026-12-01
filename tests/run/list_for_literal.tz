@@ -1,0 +1,7 @@
+@imp "tz/io"
+
+fn main() {
+  for (w in ["un", "deux", "trois"]) {
+    io.print(w)
+  }
+}

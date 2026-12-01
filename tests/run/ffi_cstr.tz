@@ -1,0 +1,10 @@
+// pending: how @impc exposes C functions (auto from header vs extern fn declarations) not decided
+@imp "tz/io"
+@impc "stdlib.h"
+
+extern fn atof(s: str) -> float
+
+fn main() {
+  x = atof("2.5")
+  io.print("{x * 2.0}")
+}
