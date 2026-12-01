@@ -1,0 +1,125 @@
+# Taz for Zed
+
+Zed extension for the Taz language: syntax highlighting (including `{expr}`
+string interpolation), bracket matching, auto-indentation, outline (functions,
+methods, structs and their fields, enums and their variants, types), text
+objects, and a run button on `fn main()`.
+
+```
+editors/zed/
+  extension.toml              extension manifest, points at the grammar
+  update-grammar-rev.sh       sets the grammar repository + commit in extension.toml
+  languages/taz/
+    config.toml               file types, comments, brackets, tab size
+    highlights.scm  brackets.scm  indents.scm  outline.scm
+    textobjects.scm  injections.scm  runnables.scm
+    tasks.json                `taz run` / `taz check` / `taz test` tasks
+```
+
+The grammar itself lives in [`tree-sitter-taz/`](../../tree-sitter-taz) at the
+root of this repository.
+
+## How Zed finds the grammar
+
+Zed never builds a grammar from `grammar.js`. When it installs an extension it
+runs, for each `[grammars.<name>]` entry:
+
+```
+git init; git remote add origin <repository>
+git fetch --depth 1 origin <rev>
+git checkout <rev>
+```
+
+then compiles `<path>/src/parser.c` and `<path>/src/scanner.c` to WebAssembly
+with its own clang (wasi-sdk). Consequences:
+
+- `rev` must be a **commit SHA** (a branch name does not work with this fetch),
+  and that commit must contain the generated `tree-sitter-taz/src/parser.c`.
+  Uncommitted changes in your working tree are invisible to Zed.
+- `repository` can be a `file://` URL to a local clone; that is what we use
+  until the repository is published.
+- `path = "tree-sitter-taz"` selects the grammar's subdirectory inside the taz
+  repository (supported by Zed's manifest, `GrammarManifestEntry.path`).
+
+```toml
+[grammars.taz]
+repository = "file:///Users/corentin/IdeaProjects/taz"
+rev = "<commit sha that contains tree-sitter-taz/>"
+path = "tree-sitter-taz"
+```
+
+## Install as a dev extension
+
+1. Commit `tree-sitter-taz/` (including `src/parser.c`, `src/scanner.c` and
+   `src/tree_sitter/`) and `editors/zed/`.
+2. Point the manifest at that commit:
+   ```sh
+   editors/zed/update-grammar-rev.sh
+   ```
+   It writes `repository = "file://<this checkout>"` and the SHA of the last
+   commit that touched `tree-sitter-taz/` into `extension.toml`. (The edited
+   `extension.toml` does not need to be committed for a dev install, Zed reads
+   the extension directory as it is on disk.)
+3. In Zed, open the command palette and run `zed: install dev extension`, then
+   select the `editors/zed` directory.
+4. Open any `.tz` file (or a file whose first line is `#!/usr/bin/env taz`);
+   the language selector in the status bar should say "Taz".
+
+If something goes wrong, `zed: open log` shows the grammar fetch/compile errors.
+Zed needs a C toolchain download (wasi-sdk) the first time it compiles a
+grammar; that happens automatically.
+
+## After changing the grammar or the queries
+
+- **Queries only** (`languages/taz/*.scm`, `config.toml`, `tasks.json`): run
+  `zed: rebuild dev extension` (or reinstall it from the Extensions page). No
+  commit needed.
+- **Grammar** (`tree-sitter-taz/grammar.js` or `src/scanner.c`):
+  ```sh
+  cd tree-sitter-taz
+  npm install            # once: installs the pinned tree-sitter CLI
+  npx tree-sitter generate
+  npx tree-sitter test   # corpus tests
+  ./script/parse-repo.sh # every .tz file in the repo parses without errors
+  ```
+  Commit `tree-sitter-taz/`, run `editors/zed/update-grammar-rev.sh`, then
+  `zed: rebuild dev extension`.
+- If node names change, check the queries still compile against the grammar:
+  ```sh
+  cd tree-sitter-taz
+  for q in ../editors/zed/languages/taz/*.scm; do npx tree-sitter query "$q" ../examples/reference.tz >/dev/null || echo "bad: $q"; done
+  ```
+  `tree-sitter-taz/queries/highlights.scm` is a copy of the Zed one, used by
+  `tree-sitter highlight`; keep them in sync.
+
+## Running code
+
+`runnables.scm` tags every top-level `fn main()` with `taz-main`, which puts a
+run button in the gutter. Clicking it runs the matching task from
+`languages/taz/tasks.json`:
+
+```json
+{ "label": "taz run $ZED_STEM", "command": "taz", "args": ["run", "\"$ZED_FILE\""], "tags": ["taz-main"] }
+```
+
+`taz` must be on the `PATH` Zed sees. The same tasks (`taz run`, `taz check`,
+`taz test`) are also available from `task: spawn`. To customize them, copy the
+entries into your project's `.zed/tasks.json`.
+
+## Notes
+
+- Interpolated expressions are parsed natively by the grammar (`interpolation`
+  nodes), so `injections.scm` has no injections; it exists so Zed finds the file
+  and as a place for future ones.
+- Zed applies the **last** matching pattern in `highlights.scm`, while the
+  tree-sitter CLI applies the first. The file is written for Zed (general rules
+  first, specific ones after).
+- Publishing to the Zed extension registry will need a public repository URL
+  for the grammar (replace the `file://` URL), a `LICENSE` file in the
+  extension directory, and a top-level `repository` key.
+
+## Future work
+
+- Language server hook: once `taz` grows an LSP mode (diagnostics from
+  `taz check`, go to definition), add a `[language_servers.taz]` entry and a
+  small Rust extension (`src/lib.rs`, `[lib]`) that launches it.

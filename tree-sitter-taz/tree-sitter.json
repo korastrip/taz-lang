@@ -1,0 +1,28 @@
+{
+  "grammars": [
+    {
+      "name": "taz",
+      "camelcase": "Taz",
+      "scope": "source.taz",
+      "path": ".",
+      "file-types": ["tz"],
+      "first-line-regex": "^#!.*\\btaz\\b",
+      "highlights": "queries/highlights.scm",
+      "injections": "queries/injections.scm"
+    }
+  ],
+  "metadata": {
+    "version": "0.1.0",
+    "license": "MIT",
+    "description": "Taz grammar for tree-sitter",
+    "authors": [{ "name": "Karibsen Studio" }]
+  },
+  "bindings": {
+    "c": false,
+    "go": false,
+    "node": false,
+    "python": false,
+    "rust": false,
+    "swift": false
+  }
+}

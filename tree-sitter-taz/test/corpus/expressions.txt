@@ -1,0 +1,357 @@
+==================
+Arithmetic precedence
+==================
+
+a + b * c - d / e % f
+
+---
+
+(source_file
+  (expression_statement
+    (binary_expression
+      (binary_expression
+        (identifier)
+        (binary_expression
+          (identifier)
+          (identifier)))
+      (binary_expression
+        (binary_expression
+          (identifier)
+          (identifier))
+        (identifier)))))
+
+==================
+Wrapping operators
+==================
+
+a +% b *% c -% d
+
+---
+
+(source_file
+  (expression_statement
+    (binary_expression
+      (binary_expression
+        (identifier)
+        (binary_expression
+          (identifier)
+          (identifier)))
+      (identifier))))
+
+==================
+Logical and comparison operators
+==================
+
+!a && b == c || d != e && f <= g
+
+---
+
+(source_file
+  (expression_statement
+    (binary_expression
+      (binary_expression
+        (unary_expression
+          (identifier))
+        (binary_expression
+          (identifier)
+          (identifier)))
+      (binary_expression
+        (binary_expression
+          (identifier)
+          (identifier))
+        (binary_expression
+          (identifier)
+          (identifier))))))
+
+==================
+Bitwise operators
+==================
+
+a & b | c ^ d << 2 >> ~e
+
+---
+
+(source_file
+  (expression_statement
+    (binary_expression
+      (binary_expression
+        (identifier)
+        (identifier))
+      (binary_expression
+        (identifier)
+        (binary_expression
+          (binary_expression
+            (identifier)
+            (integer))
+          (unary_expression
+            (identifier)))))))
+
+==================
+Unary minus and grouping
+==================
+
+-(a + b) * -c
+
+---
+
+(source_file
+  (expression_statement
+    (binary_expression
+      (unary_expression
+        (parenthesized_expression
+          (binary_expression
+            (identifier)
+            (identifier))))
+      (unary_expression
+        (identifier)))))
+
+==================
+Ranges
+==================
+
+r = 1...10
+h = 0..<n + 1
+
+---
+
+(source_file
+  (assignment
+    (identifier)
+    (range_expression
+      (integer)
+      (integer)))
+  (assignment
+    (identifier)
+    (range_expression
+      (integer)
+      (binary_expression
+        (identifier)
+        (integer)))))
+
+==================
+Calls, members and indexing
+==================
+
+io.print(l[0], m["k"], p.norm())
+f()(1)[2].x
+
+---
+
+(source_file
+  (expression_statement
+    (call_expression
+      (member_expression
+        (identifier)
+        (field_identifier))
+      (arguments
+        (index_expression
+          (identifier)
+          (integer))
+        (index_expression
+          (identifier)
+          (string
+            (string_content)))
+        (call_expression
+          (member_expression
+            (identifier)
+            (field_identifier))
+          (arguments)))))
+  (expression_statement
+    (member_expression
+      (index_expression
+        (call_expression
+          (call_expression
+            (identifier)
+            (arguments))
+          (arguments
+            (integer)))
+        (integer))
+      (field_identifier))))
+
+==================
+Struct literals
+==================
+
+p = Point{x: 1.0, y: 2.0}
+q = geo.Point{x: 0.0, y: 0.0}
+b = Box[int]{v: 1}
+e = Empty{}
+m = Point{
+  x: 1.0,
+  y: 2.0,
+}
+
+---
+
+(source_file
+  (assignment
+    (identifier)
+    (struct_literal
+      (type_identifier)
+      (field_initializer_list
+        (field_initializer
+          (field_identifier)
+          (float))
+        (field_initializer
+          (field_identifier)
+          (float)))))
+  (assignment
+    (identifier)
+    (struct_literal
+      (scoped_type
+        (identifier)
+        (type_identifier))
+      (field_initializer_list
+        (field_initializer
+          (field_identifier)
+          (float))
+        (field_initializer
+          (field_identifier)
+          (float)))))
+  (assignment
+    (identifier)
+    (struct_literal
+      (index_expression
+        (identifier)
+        (identifier))
+      (field_initializer_list
+        (field_initializer
+          (field_identifier)
+          (integer)))))
+  (assignment
+    (identifier)
+    (struct_literal
+      (type_identifier)
+      (field_initializer_list)))
+  (assignment
+    (identifier)
+    (struct_literal
+      (type_identifier)
+      (field_initializer_list
+        (field_initializer
+          (field_identifier)
+          (float))
+        (field_initializer
+          (field_identifier)
+          (float))))))
+
+==================
+List and map literals
+==================
+
+l = [1, 2, 3]
+e = []
+m = {"a": 1, "b": 2}
+n = {}
+
+---
+
+(source_file
+  (assignment
+    (identifier)
+    (list_literal
+      (integer)
+      (integer)
+      (integer)))
+  (assignment
+    (identifier)
+    (list_literal))
+  (assignment
+    (identifier)
+    (map_literal
+      (map_entry
+        (string
+          (string_content))
+        (integer))
+      (map_entry
+        (string
+          (string_content))
+        (integer))))
+  (assignment
+    (identifier)
+    (map_literal)))
+
+==================
+Try and unsafe
+==================
+
+db = try sqlite.open("app.db")
+unsafe {
+  p = raw(db)
+}
+
+---
+
+(source_file
+  (assignment
+    (identifier)
+    (try_expression
+      (call_expression
+        (member_expression
+          (identifier)
+          (field_identifier))
+        (arguments
+          (string
+            (string_content))))))
+  (expression_statement
+    (unsafe_block
+      (block
+        (assignment
+          (identifier)
+          (call_expression
+            (identifier)
+            (arguments
+              (identifier))))))))
+
+==================
+If as an expression
+==================
+
+v = if (ok) { 1 } else { 2 }
+
+---
+
+(source_file
+  (assignment
+    (identifier)
+    (if_expression
+      (identifier)
+      (block
+        (expression_statement
+          (integer)))
+      (block
+        (expression_statement
+          (integer))))))
+
+==================
+Enum construction
+==================
+
+s = Shape.circle(1.0)
+r = ok(1)
+e = err("boom")
+
+---
+
+(source_file
+  (assignment
+    (identifier)
+    (call_expression
+      (member_expression
+        (identifier)
+        (field_identifier))
+      (arguments
+        (float))))
+  (assignment
+    (identifier)
+    (call_expression
+      (identifier)
+      (arguments
+        (integer))))
+  (assignment
+    (identifier)
+    (call_expression
+      (identifier)
+      (arguments
+        (string
+          (string_content))))))

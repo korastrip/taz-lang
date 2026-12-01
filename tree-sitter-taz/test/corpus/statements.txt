@@ -1,0 +1,300 @@
+==================
+Declaration by first assignment, let, typed declarations
+==================
+
+total = 0
+let pi = 3.14
+let name: str = "taz"
+pub let max = 10
+noms: [str] = []
+
+---
+
+(source_file
+  (assignment
+    (identifier)
+    (integer))
+  (let_declaration
+    (identifier)
+    (float))
+  (let_declaration
+    (identifier)
+    (type_identifier)
+    (string
+      (string_content)))
+  (let_declaration
+    (visibility)
+    (identifier)
+    (integer))
+  (var_declaration
+    (identifier)
+    (list_type
+      (type_identifier))
+    (list_literal)))
+
+==================
+Assignments and compound assignments
+==================
+
+x = 1
+p.x = 2.0
+l[0] = 3
+x += 1
+x -= 1
+x *= 2
+x /= 2
+x %= 3
+
+---
+
+(source_file
+  (assignment
+    (identifier)
+    (integer))
+  (assignment
+    (member_expression
+      (identifier)
+      (field_identifier))
+    (float))
+  (assignment
+    (index_expression
+      (identifier)
+      (integer))
+    (integer))
+  (compound_assignment
+    (identifier)
+    (integer))
+  (compound_assignment
+    (identifier)
+    (integer))
+  (compound_assignment
+    (identifier)
+    (integer))
+  (compound_assignment
+    (identifier)
+    (integer))
+  (compound_assignment
+    (identifier)
+    (integer)))
+
+==================
+If, else if, else
+==================
+
+if (a) {
+  b()
+} else if (c) {
+  d()
+} else {
+  e()
+}
+
+---
+
+(source_file
+  (expression_statement
+    (if_expression
+      (identifier)
+      (block
+        (expression_statement
+          (call_expression
+            (identifier)
+            (arguments))))
+      (if_expression
+        (identifier)
+        (block
+          (expression_statement
+            (call_expression
+              (identifier)
+              (arguments))))
+        (block
+          (expression_statement
+            (call_expression
+              (identifier)
+              (arguments))))))))
+
+==================
+Else on the next line
+==================
+
+if (a) {
+  b()
+}
+else {
+  c()
+}
+
+---
+
+(source_file
+  (expression_statement
+    (if_expression
+      (identifier)
+      (block
+        (expression_statement
+          (call_expression
+            (identifier)
+            (arguments))))
+      (block
+        (expression_statement
+          (call_expression
+            (identifier)
+            (arguments)))))))
+
+==================
+While, for, break, continue, return
+==================
+
+fn f() {
+  while (i < 10) {
+    i += 1
+    if (i == 5) { continue }
+    if (i == 8) { break }
+  }
+  for (i in 0..<10) {}
+  for (k, v in m) {}
+  return
+}
+fn g() {
+  return 1
+}
+
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (while_statement
+        (binary_expression
+          (identifier)
+          (integer))
+        (block
+          (compound_assignment
+            (identifier)
+            (integer))
+          (expression_statement
+            (if_expression
+              (binary_expression
+                (identifier)
+                (integer))
+              (block
+                (continue_statement))))
+          (expression_statement
+            (if_expression
+              (binary_expression
+                (identifier)
+                (integer))
+              (block
+                (break_statement))))))
+      (for_statement
+        (identifier)
+        (range_expression
+          (integer)
+          (integer))
+        (block))
+      (for_statement
+        (identifier)
+        (identifier)
+        (identifier)
+        (block))
+      (return_statement)))
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (return_statement
+        (integer)))))
+
+==================
+Line continuation after operator, comma and open brackets
+==================
+
+total = a +
+  b *
+  c
+f(1,
+  2)
+l = [
+  1,
+  2,
+]
+y = (a
+  + b)
+
+---
+
+(source_file
+  (assignment
+    (identifier)
+    (binary_expression
+      (identifier)
+      (binary_expression
+        (identifier)
+        (identifier))))
+  (expression_statement
+    (call_expression
+      (identifier)
+      (arguments
+        (integer)
+        (integer))))
+  (assignment
+    (identifier)
+    (list_literal
+      (integer)
+      (integer)))
+  (assignment
+    (identifier)
+    (parenthesized_expression
+      (binary_expression
+        (identifier)
+        (identifier)))))
+
+==================
+Newline ends a statement
+==================
+
+a = b
+-c
+
+---
+
+(source_file
+  (assignment
+    (identifier)
+    (identifier))
+  (expression_statement
+    (unary_expression
+      (identifier))))
+
+==================
+Blank lines and comments between statements
+==================
+
+fn main() {
+
+  a = 1 // trailing
+
+  // own line
+  /* block */
+  b = 2
+
+}
+
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (assignment
+        (identifier)
+        (integer))
+      (line_comment)
+      (line_comment)
+      (block_comment)
+      (assignment
+        (identifier)
+        (integer)))))

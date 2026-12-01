@@ -1,0 +1,11 @@
+id = "taz"
+name = "Taz"
+version = "0.1.0"
+schema_version = 1
+authors = ["Karibsen Studio"]
+description = "Taz language support: syntax highlighting, outline, indentation, text objects and run buttons."
+
+[grammars.taz]
+repository = "file:///Users/corentin/IdeaProjects/taz"
+rev = "0000000000000000000000000000000000000000"
+path = "tree-sitter-taz"

@@ -1,0 +1,159 @@
+==================
+Integer and float literals
+==================
+
+a = 42
+b = 1_000_000
+c = 0xFF_FF
+d = 0b1010
+e = 1.0
+f = 1.5e-3
+g = 2e10
+
+---
+
+(source_file
+  (assignment
+    (identifier)
+    (integer))
+  (assignment
+    (identifier)
+    (integer))
+  (assignment
+    (identifier)
+    (integer))
+  (assignment
+    (identifier)
+    (integer))
+  (assignment
+    (identifier)
+    (float))
+  (assignment
+    (identifier)
+    (float))
+  (assignment
+    (identifier)
+    (float)))
+
+==================
+Booleans, none, self
+==================
+
+a = true
+b = false
+c = none
+d = self
+
+---
+
+(source_file
+  (assignment
+    (identifier)
+    (true))
+  (assignment
+    (identifier)
+    (false))
+  (assignment
+    (identifier)
+    (none))
+  (assignment
+    (identifier)
+    (self)))
+
+==================
+Strings, escapes and interpolation
+==================
+
+a = "plain"
+b = "tab\there\n \" \\ \0 \u{1F600}"
+c = "total : {total}"
+d = "\{not interpolated\}"
+e = "{a + b} and {f(x, "inner {y}")}"
+g = "// not a comment /* either */"
+h = ""
+
+---
+
+(source_file
+  (assignment
+    (identifier)
+    (string
+      (string_content)))
+  (assignment
+    (identifier)
+    (string
+      (string_content)
+      (escape_sequence)
+      (string_content)
+      (escape_sequence)
+      (string_content)
+      (escape_sequence)
+      (string_content)
+      (escape_sequence)
+      (string_content)
+      (escape_sequence)
+      (string_content)
+      (escape_sequence)))
+  (assignment
+    (identifier)
+    (string
+      (string_content)
+      (interpolation
+        (identifier))))
+  (assignment
+    (identifier)
+    (string
+      (escape_sequence)
+      (string_content)
+      (escape_sequence)))
+  (assignment
+    (identifier)
+    (string
+      (interpolation
+        (binary_expression
+          (identifier)
+          (identifier)))
+      (string_content)
+      (interpolation
+        (call_expression
+          (identifier)
+          (arguments
+            (identifier)
+            (string
+              (string_content)
+              (interpolation
+                (identifier))))))))
+  (assignment
+    (identifier)
+    (string
+      (string_content)))
+  (assignment
+    (identifier)
+    (string)))
+
+==================
+Comments
+==================
+
+// line comment
+/* block */
+/* outer /* nested */ still outer */
+/*
+ multi
+ line
+*/
+a = 1 /* inline */ + 2
+
+---
+
+(source_file
+  (line_comment)
+  (block_comment)
+  (block_comment)
+  (block_comment)
+  (assignment
+    (identifier)
+    (binary_expression
+      (integer)
+      (block_comment)
+      (integer))))

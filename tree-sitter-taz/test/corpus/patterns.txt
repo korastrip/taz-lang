@@ -1,0 +1,158 @@
+==================
+Match with all pattern kinds
+==================
+
+match (x) {
+  0 => "zero"
+  -1 => "minus one"
+  1...9 => "digit"
+  10..<100 => "two digits"
+  "s" => "string"
+  true => "bool"
+  none => "none"
+  Shape.circle(r) => r
+  geo.Shape.empty => 0
+  .rect(w, h) => w * h
+  .empty => 0
+  ok(v) => v
+  err(e) => e
+  1 | 2 => "small"
+  n => {
+    n + 1
+  }
+  _ => return
+}
+
+---
+
+(source_file
+  (expression_statement
+    (match_expression
+      (identifier)
+      (match_block
+        (match_arm
+          (integer)
+          (string
+            (string_content)))
+        (match_arm
+          (negative_literal
+            (integer))
+          (string
+            (string_content)))
+        (match_arm
+          (range_pattern
+            (integer)
+            (integer))
+          (string
+            (string_content)))
+        (match_arm
+          (range_pattern
+            (integer)
+            (integer))
+          (string
+            (string_content)))
+        (match_arm
+          (string
+            (string_content))
+          (string
+            (string_content)))
+        (match_arm
+          (true)
+          (string
+            (string_content)))
+        (match_arm
+          (none)
+          (string
+            (string_content)))
+        (match_arm
+          (variant_pattern
+            (type_identifier)
+            (identifier)
+            (pattern_arguments
+              (identifier)))
+          (identifier))
+        (match_arm
+          (variant_pattern
+            (scoped_type
+              (identifier)
+              (type_identifier))
+            (identifier))
+          (integer))
+        (match_arm
+          (variant_pattern
+            (identifier)
+            (pattern_arguments
+              (identifier)
+              (identifier)))
+          (binary_expression
+            (identifier)
+            (identifier)))
+        (match_arm
+          (variant_pattern
+            (identifier))
+          (integer))
+        (match_arm
+          (variant_pattern
+            (identifier)
+            (pattern_arguments
+              (identifier)))
+          (identifier))
+        (match_arm
+          (variant_pattern
+            (identifier)
+            (pattern_arguments
+              (identifier)))
+          (identifier))
+        (match_arm
+          (or_pattern
+            (integer)
+            (integer))
+          (string
+            (string_content)))
+        (match_arm
+          (identifier)
+          (block
+            (expression_statement
+              (binary_expression
+                (identifier)
+                (integer)))))
+        (match_arm
+          (wildcard_pattern)
+          (return_statement))))))
+
+==================
+Match arms with statements
+==================
+
+match (counts[w]) {
+  none => counts[w] = 1
+  n => counts[w] += n
+  _ => break
+}
+
+---
+
+(source_file
+  (expression_statement
+    (match_expression
+      (index_expression
+        (identifier)
+        (identifier))
+      (match_block
+        (match_arm
+          (none)
+          (assignment
+            (index_expression
+              (identifier)
+              (identifier))
+            (integer)))
+        (match_arm
+          (identifier)
+          (compound_assignment
+            (index_expression
+              (identifier)
+              (identifier))
+            (identifier)))
+        (match_arm
+          (wildcard_pattern)
+          (break_statement))))))

@@ -1,0 +1,66 @@
+==================
+Types
+==================
+
+extern fn f(a: int, b: [str], c: {str: int}, d: int?, e: str!, f: ptr[Db], g: io.File, h: Box[int], i: [int?]?, j: [[float]]) -> {str: [int]}!
+
+---
+
+(source_file
+  (function_declaration
+    (extern)
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier))
+      (parameter
+        (identifier)
+        (list_type
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (map_type
+          (type_identifier)
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (optional_type
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (result_type
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (type_identifier))))
+      (parameter
+        (identifier)
+        (scoped_type
+          (identifier)
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (type_identifier))))
+      (parameter
+        (identifier)
+        (optional_type
+          (list_type
+            (optional_type
+              (type_identifier)))))
+      (parameter
+        (identifier)
+        (list_type
+          (list_type
+            (type_identifier)))))
+    (result_type
+      (map_type
+        (type_identifier)
+        (list_type
+          (type_identifier))))))

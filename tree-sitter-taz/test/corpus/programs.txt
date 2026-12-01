@@ -1,0 +1,160 @@
+==================
+Reference program (SPEC section 2)
+==================
+
+@imp "tz/io"
+
+fn carre(x: int) {
+  x * x
+}
+
+fn main() {
+  total = 0
+  for (i in 1...10) {
+    total += carre(i)
+  }
+  if (total > 100) {
+    io.print("gros total : {total}")
+  } else {
+    io.print("petit total")
+  }
+}
+
+---
+
+(source_file
+  (import_directive
+    (string
+      (string_content)))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (block
+      (expression_statement
+        (binary_expression
+          (identifier)
+          (identifier)))))
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (assignment
+        (identifier)
+        (integer))
+      (for_statement
+        (identifier)
+        (range_expression
+          (integer)
+          (integer))
+        (block
+          (compound_assignment
+            (identifier)
+            (call_expression
+              (identifier)
+              (arguments
+                (identifier))))))
+      (expression_statement
+        (if_expression
+          (binary_expression
+            (identifier)
+            (integer))
+          (block
+            (expression_statement
+              (call_expression
+                (member_expression
+                  (identifier)
+                  (field_identifier))
+                (arguments
+                  (string
+                    (string_content)
+                    (interpolation
+                      (identifier)))))))
+          (block
+            (expression_statement
+              (call_expression
+                (member_expression
+                  (identifier)
+                  (field_identifier))
+                (arguments
+                  (string
+                    (string_content)))))))))))
+
+==================
+SQLite wrapper example (SPEC section 7)
+==================
+
+@imp "tz/sqlite"
+
+fn main() {
+  db = try sqlite.open("app.db")
+  for (row in try db.query("SELECT nom FROM users")) {
+    io.print(row.str("nom"))
+  }
+}
+
+---
+
+(source_file
+  (import_directive
+    (string
+      (string_content)))
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (assignment
+        (identifier)
+        (try_expression
+          (call_expression
+            (member_expression
+              (identifier)
+              (field_identifier))
+            (arguments
+              (string
+                (string_content))))))
+      (for_statement
+        (identifier)
+        (try_expression
+          (call_expression
+            (member_expression
+              (identifier)
+              (field_identifier))
+            (arguments
+              (string
+                (string_content)))))
+        (block
+          (expression_statement
+            (call_expression
+              (member_expression
+                (identifier)
+                (field_identifier))
+              (arguments
+                (call_expression
+                  (member_expression
+                    (identifier)
+                    (field_identifier))
+                  (arguments
+                    (string
+                      (string_content))))))))))))
+
+==================
+Shebang line
+==================
+#!/usr/bin/env taz
+@imp "tz/io"
+fn main() {}
+
+---
+
+(source_file
+  (shebang)
+  (import_directive
+    (string
+      (string_content)))
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block)))

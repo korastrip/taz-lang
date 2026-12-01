@@ -1,0 +1,308 @@
+==================
+Import directives
+==================
+
+@imp "tz/io"
+@imp "./utils"
+@impc "stdio.h"
+
+---
+
+(source_file
+  (import_directive
+    (string
+      (string_content)))
+  (import_directive
+    (string
+      (string_content)))
+  (import_directive
+    (string
+      (string_content))))
+
+==================
+Functions: pub, params, return type, generics
+==================
+
+fn carre(x: int) { x * x }
+pub fn add(a: int, b: int) -> int {
+  a + b
+}
+fn first[T](l: [T]) -> T? {
+  l[0]
+}
+fn pair[K, V](k: K, v: V) {}
+
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (block
+      (expression_statement
+        (binary_expression
+          (identifier)
+          (identifier)))))
+  (function_declaration
+    (visibility)
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier))
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (type_identifier)
+    (block
+      (expression_statement
+        (binary_expression
+          (identifier)
+          (identifier)))))
+  (function_declaration
+    (identifier)
+    (type_parameters
+      (type_identifier))
+    (parameters
+      (parameter
+        (identifier)
+        (list_type
+          (type_identifier))))
+    (optional_type
+      (type_identifier))
+    (block
+      (expression_statement
+        (index_expression
+          (identifier)
+          (integer)))))
+  (function_declaration
+    (identifier)
+    (type_parameters
+      (type_identifier)
+      (type_identifier))
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier))
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (block)))
+
+==================
+Methods
+==================
+
+fn Point.norm(self) -> float {
+  self.x * self.x
+}
+pub fn Box[T].get(self, i: int) -> T {
+  self.v
+}
+
+---
+
+(source_file
+  (function_declaration
+    (receiver_type
+      (type_identifier))
+    (identifier)
+    (parameters
+      (self_parameter))
+    (type_identifier)
+    (block
+      (expression_statement
+        (binary_expression
+          (member_expression
+            (self)
+            (field_identifier))
+          (member_expression
+            (self)
+            (field_identifier))))))
+  (function_declaration
+    (visibility)
+    (receiver_type
+      (type_identifier)
+      (type_parameters
+        (type_identifier)))
+    (identifier)
+    (parameters
+      (self_parameter)
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (type_identifier)
+    (block
+      (expression_statement
+        (member_expression
+          (self)
+          (field_identifier))))))
+
+==================
+Extern declarations
+==================
+
+extern type Db
+pub extern fn open(path: str) -> Db!
+extern fn printf(fmt: str, ...) -> int
+extern fn raw(p: ptr[ptr[Db]]) -> int
+
+---
+
+(source_file
+  (type_declaration
+    (extern)
+    (type_identifier))
+  (function_declaration
+    (visibility)
+    (extern)
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (result_type
+      (type_identifier)))
+  (function_declaration
+    (extern)
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier))
+      (variadic_parameter))
+    (type_identifier))
+  (function_declaration
+    (extern)
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (generic_type
+              (type_identifier)
+              (type_arguments
+                (type_identifier)))))))
+    (type_identifier)))
+
+==================
+Struct declarations
+==================
+
+pub struct Point {
+  x: float
+  y: float
+}
+struct Box[T] { v: T }
+struct Pair { a: int, b: int }
+struct Empty {}
+
+---
+
+(source_file
+  (struct_declaration
+    (visibility)
+    (type_identifier)
+    (field_declaration_list
+      (field_declaration
+        (field_identifier)
+        (type_identifier))
+      (field_declaration
+        (field_identifier)
+        (type_identifier))))
+  (struct_declaration
+    (type_identifier)
+    (type_parameters
+      (type_identifier))
+    (field_declaration_list
+      (field_declaration
+        (field_identifier)
+        (type_identifier))))
+  (struct_declaration
+    (type_identifier)
+    (field_declaration_list
+      (field_declaration
+        (field_identifier)
+        (type_identifier))
+      (field_declaration
+        (field_identifier)
+        (type_identifier))))
+  (struct_declaration
+    (type_identifier)
+    (field_declaration_list)))
+
+==================
+Enum declarations with payloads
+==================
+
+pub enum Shape {
+  circle(r: float)
+  rect(w: float, h: float)
+  empty
+}
+enum Opt[T] {
+  some(T)
+  nothing
+}
+
+---
+
+(source_file
+  (enum_declaration
+    (visibility)
+    (type_identifier)
+    (enum_variant_list
+      (enum_variant
+        (identifier)
+        (variant_payload
+          (variant_field
+            (field_identifier)
+            (type_identifier))))
+      (enum_variant
+        (identifier)
+        (variant_payload
+          (variant_field
+            (field_identifier)
+            (type_identifier))
+          (variant_field
+            (field_identifier)
+            (type_identifier))))
+      (enum_variant
+        (identifier))))
+  (enum_declaration
+    (type_identifier)
+    (type_parameters
+      (type_identifier))
+    (enum_variant_list
+      (enum_variant
+        (identifier)
+        (variant_payload
+          (type_identifier)))
+      (enum_variant
+        (identifier)))))
+
+==================
+Type alias
+==================
+
+type Id = int
+pub type Table = {str: [Row]}
+
+---
+
+(source_file
+  (type_declaration
+    (type_identifier)
+    (type_identifier))
+  (type_declaration
+    (visibility)
+    (type_identifier)
+    (map_type
+      (type_identifier)
+      (list_type
+        (type_identifier)))))
