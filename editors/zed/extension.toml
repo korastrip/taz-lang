@@ -7,5 +7,5 @@ description = "Taz language support: syntax highlighting, outline, indentation, 
 
 [grammars.taz]
 repository = "file:///Users/corentin/IdeaProjects/taz"
-rev = "0000000000000000000000000000000000000000"
+rev = "5f28589cca947146430d21226b706f027572214c"
 path = "tree-sitter-taz"
