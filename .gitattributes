@@ -1,0 +1,6 @@
+# Sources use LF everywhere, including on Windows checkouts.
+* text=auto eol=lf
+*.bat text eol=crlf
+# Golden test files (.out, .err, .args, .stdin...) are compared byte for
+# byte: never convert their line endings.
+tests/** -text
