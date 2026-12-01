@@ -6,6 +6,6 @@ authors = ["Karibsen Studio"]
 description = "Taz language support: syntax highlighting, outline, indentation, text objects and run buttons."
 
 [grammars.taz]
-repository = "file:///Users/corentin/IdeaProjects/taz"
-rev = "5f28589cca947146430d21226b706f027572214c"
+repository = "https://github.com/korastrip/taz-lang"
+rev = "ca390279a323002bd216dbeec3f391626608fa9a"
 path = "tree-sitter-taz"

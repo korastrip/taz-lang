@@ -36,14 +36,14 @@ with its own clang (wasi-sdk). Consequences:
 - `rev` must be a **commit SHA** (a branch name does not work with this fetch),
   and that commit must contain the generated `tree-sitter-taz/src/parser.c`.
   Uncommitted changes in your working tree are invisible to Zed.
-- `repository` can be a `file://` URL to a local clone; that is what we use
-  until the repository is published.
+- `repository` is the published repository; a `file://` URL to a local
+  clone works too while you work on the grammar (see below).
 - `path = "tree-sitter-taz"` selects the grammar's subdirectory inside the taz
   repository (supported by Zed's manifest, `GrammarManifestEntry.path`).
 
 ```toml
 [grammars.taz]
-repository = "file:///Users/corentin/IdeaProjects/taz"
+repository = "https://github.com/korastrip/taz-lang"
 rev = "<commit sha that contains tree-sitter-taz/>"
 path = "tree-sitter-taz"
 ```
