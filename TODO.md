@@ -63,6 +63,13 @@
 - [x] Vérifier avec le vrai compilateur + `tests/runtime/run.sh real` contre le vrai `tz_runtime.c`
 - [x] Compiler `platform_win32.c` sur Windows : compile en strict avec mingw-w64 ; sous Wine, `taz.exe` compile et fait tourner 123/124 tests (`std_os` appelle `sh`, absent de Wine)
 
+## Réseau (`tz/http`)
+- [ ] Client `tz/http` : `http.get(url) -> Response!`, `http.post(url, body)`, `http.request(...)` (méthode, en-têtes, timeout), `Response { status, headers, body }`, erreurs en `T!` ; côté C sur libcurl (emballé comme `tz/sqlite` : pas de pointeurs côté Taz) ou sur la couche `platform_*` (sockets + TLS) ; `-lcurl` ajouté par le driver quand `tz/http` est importé
+- [ ] Serveur HTTP : `http.listen(port)` puis une boucle `for (req in server) { req.respond(200, "ok") }` (Taz n'a pas de fonctions en valeur, donc pas de callback `serve(handler)` ; à revoir si le langage en gagne) ; `Request { method, path, query, headers, body }`, réponses avec statut, en-têtes, corps
+- [ ] Couche plateforme réseau : sockets TCP (`platform_posix.c` / `platform_win32.c` avec Winsock), bind/listen/accept, lecture/écriture avec timeouts
+- [ ] Plusieurs connexions à la fois : décider entre une connexion à la fois (v1 simple), `poll`/event loop dans le runtime, ou des threads (le refcount n'est pas thread-safe aujourd'hui)
+- [ ] Tests : client contre un serveur local lancé par le test, serveur interrogé par `curl` ; exemples `examples/http_get.tz` et `examples/http_server.tz` ; doc dans `docs/stdlib.md`
+
 ## Lib CLI (`tz/cli`)
 - [x] `lib/tz/cli.tz` et `docs/cli.md` écrits
 - [x] Le compiler et le faire tourner (bug d'ordre des définitions de types récursifs corrigé dans le codegen)
