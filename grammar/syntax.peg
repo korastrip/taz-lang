@@ -1,0 +1,86 @@
+# Taz syntax grammar (declarations, statements, expressions, patterns, types).
+# Terminals are the tokens of lexical.peg; NL is the newline token. The
+# hand-written parser in src/parser.c follows these rules one by one.
+
+Module      = Nl* (Decl (NL Nl* | EOF))* EOF
+Nl          = NL
+Sep         = ',' Nl* | NL Nl*              # between fields, variants, @impc items
+
+# ---- declarations
+Decl        = Import | ImportC | 'pub'? 'extern'? DeclBody
+Import      = '@imp' String                 # "tz/io" or "./file" (".tz" optional)
+ImportC     = '@impc' String ('{' Nl* (CDecl (NL Nl*)?)* '}')?
+CDecl       = 'pub'? (FnHead | 'type' Ident | 'let' Ident ':' Type)
+DeclBody    = Fn | Struct | Enum | 'type' Ident | Const
+Fn          = FnHead Block?                 # no body for extern fn
+FnHead      = 'fn' MemberName ('.' MemberName)? TypeParams? Params ('->' Type)?
+MemberName  = Ident | 'in'                  # string.in
+TypeParams  = '[' Ident (',' Ident)* ']'
+Params      = '(' (Param (',' Param)*)? ')'
+Param       = 'self' | Ident ':' Type       # self: first parameter of a method
+Struct      = 'struct' Ident TypeParams? '{' Nl* (Field (Sep Field)* Sep?)? '}'
+Field       = Ident ':' Type
+Enum        = 'enum' Ident TypeParams? '{' Nl* (Variant (Sep Variant)* Sep?)? '}'
+Variant     = Ident ('(' Field (',' Field)* ')')?
+Const       = 'let' Ident (':' Type)? '=' Expr
+
+# ---- types
+Type        = BaseType ('?' | '!')*
+BaseType    = '[' Type ']'                  # list
+            | '{' Type ':' Type '}'          # map
+            | Ident ('.' Ident)? ('[' Type (',' Type)* ']')?   # int, Point, mod.Type, Box[T], ptr[T]
+
+# ---- statements
+Block       = '{' Nl* (Stmt (NL Nl* | &'}'))* '}'
+Stmt        = 'let' Ident (':' Type)? '=' Expr
+            | Ident ':' Type '=' Expr       # typed declaration
+            | 'return' Expr?
+            | 'break'
+            | 'continue'
+            | 'while' '(' Expr ')' Block
+            | 'for' '(' Ident (',' Ident)? 'in' Expr ')' Block
+            | 'unsafe' Block
+            | Place AssignOp Expr           # first '=' to a new name declares it
+            | Expr
+AssignOp    = '=' | '+=' | '-=' | '*=' | '/=' | '%='
+Place       = Ident ('.' Ident | '[' Expr ']')*
+
+# ---- expressions, lowest precedence first
+Expr        = 'try' Expr | OrExpr
+OrExpr      = AndExpr ('||' AndExpr)*
+AndExpr     = CmpExpr ('&&' CmpExpr)*
+CmpExpr     = RangeExpr (('==' | '!=' | '<' | '<=' | '>' | '>=') RangeExpr)*
+RangeExpr   = AddExpr (('...' | '..<') AddExpr)*
+AddExpr     = MulExpr (('+' | '-' | '+%' | '-%' | '|' | '^') MulExpr)*
+MulExpr     = Unary (('*' | '/' | '%' | '*%' | '&' | '<<' | '>>') Unary)*
+Unary       = ('-' | '!' | '~') Unary | 'try' Unary | Postfix
+Postfix     = Primary (Call | Index | Member | StructLit)*
+Call        = '(' (Expr (',' Expr)*)? ')'
+Index       = '[' Expr ']'
+Member      = '.' MemberName
+StructLit   = '{' Nl* (FieldInit (',' Nl* FieldInit)* ','?)? Nl* '}'
+                                            # only after Name or mod.Name, on the same line
+FieldInit   = Ident ':' Nl* Expr Nl*
+Primary     = Int | Float | 'true' | 'false' | 'none' | String
+            | Ident | 'self'
+            | '(' Expr ')'
+            | '[' (Expr (',' Expr)* ','?)? ']'
+            | '{' Nl* (Pair (',' Nl* Pair)* ','?)? Nl* '}'      # map literal
+            | If | Match
+Pair        = Expr Nl* ':' Nl* Expr Nl*
+If          = 'if' '(' Expr ')' Block (NL? 'else' (If | Block))?
+Match       = 'match' '(' Expr ')' '{' Nl* (Arm (NL Nl* | &'}'))* '}'
+Arm         = Pattern '=>' (Block | Stmt)   # '{' after '=>' always starts a block
+
+# ---- patterns
+Pattern     = Pattern1 ('|' Pattern1)*      # alternatives bind no names
+Pattern1    = '_'
+            | 'none'
+            | ('ok' | 'err' | 'some') '(' Pattern ')'
+            | '.' Ident SubPatterns?        # variant of the subject's enum
+            | Ident ('.' Ident)? '.' Ident SubPatterns?   # Type.variant, mod.Type.variant
+            | Literal ('...' | '..<') Literal
+            | Literal
+            | Ident                         # binding (on T?: binds the present value)
+SubPatterns = '(' (Pattern (',' Pattern)*)? ')'
+Literal     = '-'? (Int | Float) | String | 'true' | 'false'

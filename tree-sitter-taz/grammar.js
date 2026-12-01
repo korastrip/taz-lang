@@ -23,10 +23,6 @@ const PREC = {
   and: 3,
   compare: 4,
   range: 5,
-  bitor: 6,
-  bitxor: 7,
-  bitand: 8,
-  shift: 9,
   add: 10,
   mul: 11,
   unary: 12,
@@ -84,10 +80,26 @@ module.exports = grammar({
     // ── Directives ──────────────────────────────────────────────────────────
 
     import_directive: ($) =>
-      seq(
-        field('directive', choice('@imp', '@impc')),
-        field('path', $.string),
+      choice(
+        seq(field('directive', '@imp'), field('path', $.string)),
+        seq(
+          field('directive', '@impc'),
+          field('path', $.string),
+          optional(field('body', $.c_declaration_list)),
+        ),
       ),
+
+    // `@impc "h.h" { fn f(x: c_int) -> c_int / type T / let NAME: c_int }`
+    c_declaration_list: ($) =>
+      seq('{', optional($._member_separator),
+        optional(sepByMember($, choice($.function_declaration, $.c_type_declaration, $.c_constant_declaration))),
+        '}'),
+
+    c_type_declaration: ($) =>
+      seq('type', field('name', alias($.identifier, $.type_identifier))),
+
+    c_constant_declaration: ($) =>
+      seq('let', field('name', $.identifier), ':', field('type', $._type)),
 
     // ── Declarations ────────────────────────────────────────────────────────
 
@@ -340,12 +352,9 @@ module.exports = grammar({
         [PREC.or, '||'],
         [PREC.and, '&&'],
         [PREC.compare, choice('==', '!=', '<', '<=', '>', '>=')],
-        [PREC.bitor, '|'],
-        [PREC.bitxor, '^'],
-        [PREC.bitand, '&'],
-        [PREC.shift, choice('<<', '>>')],
-        [PREC.add, choice('+', '-', '+%', '-%')],
-        [PREC.mul, choice('*', '/', '%', '*%')],
+        // Go-style levels, as in grammar/syntax.peg: | ^ bind like +, & << >> like *.
+        [PREC.add, choice('+', '-', '+%', '-%', '|', '^')],
+        [PREC.mul, choice('*', '/', '%', '*%', '&', '<<', '>>')],
       ];
       return choice(
         ...table.map(([p, op]) =>

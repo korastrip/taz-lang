@@ -75,16 +75,16 @@ a & b | c ^ d << 2 >> ~e
   (expression_statement
     (binary_expression
       (binary_expression
-        (identifier)
+        (binary_expression
+          (identifier)
+          (identifier))
         (identifier))
       (binary_expression
-        (identifier)
         (binary_expression
-          (binary_expression
-            (identifier)
-            (integer))
-          (unary_expression
-            (identifier)))))))
+          (identifier)
+          (integer))
+        (unary_expression
+          (identifier))))))
 
 ==================
 Unary minus and grouping
