@@ -124,3 +124,11 @@ tz_str tz_os_procerr(tz_os_Proc p) {
     tz_str_retain(p->res.err);
     return p->res.err;
 }
+
+void tz_os_catchinterrupt(void) {
+    tz_pf_catch_interrupt();
+}
+
+bool tz_os_interrupted(void) {
+    return tz_pf_interrupted();
+}

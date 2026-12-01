@@ -792,6 +792,52 @@ static bool pf_console(HANDLE h) {
 #define ENABLE_VIRTUAL_TERMINAL_PROCESSING 0x0004
 #endif
 
+bool tz_pf_isatty(int64_t stream) {
+    DWORD which = stream == 0 ? STD_INPUT_HANDLE : stream == 2 ? STD_ERROR_HANDLE : STD_OUTPUT_HANDLE;
+    return pf_console(GetStdHandle(which));
+}
+
+int64_t tz_pf_term_width(void) {
+    CONSOLE_SCREEN_BUFFER_INFO info;
+    if (GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &info) ||
+        GetConsoleScreenBufferInfo(GetStdHandle(STD_ERROR_HANDLE), &info)) {
+        return (int64_t)(info.srWindow.Right - info.srWindow.Left + 1);
+    }
+    return 0;
+}
+
+bool tz_pf_set_echo(bool on) {
+    HANDLE h = GetStdHandle(STD_INPUT_HANDLE);
+    DWORD mode;
+    if (h == NULL || h == INVALID_HANDLE_VALUE || !GetConsoleMode(h, &mode)) {
+        return false;
+    }
+    if (on) {
+        mode |= ENABLE_ECHO_INPUT;
+    } else {
+        mode &= ~(DWORD)ENABLE_ECHO_INPUT;
+    }
+    return SetConsoleMode(h, mode) != 0;
+}
+
+static volatile LONG pf_interrupted = 0;
+
+static BOOL WINAPI pf_on_ctrl(DWORD type) {
+    if (type == CTRL_C_EVENT || type == CTRL_BREAK_EVENT) {
+        InterlockedExchange(&pf_interrupted, 1);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+void tz_pf_catch_interrupt(void) {
+    SetConsoleCtrlHandler(pf_on_ctrl, TRUE);
+}
+
+bool tz_pf_interrupted(void) {
+    return InterlockedCompareExchange(&pf_interrupted, 0, 0) != 0;
+}
+
 bool tz_pf_ansi_terminal(int64_t stream) {
     HANDLE h = GetStdHandle(stream == 2 ? STD_ERROR_HANDLE : STD_OUTPUT_HANDLE);
     DWORD mode;

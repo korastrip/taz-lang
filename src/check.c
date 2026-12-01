@@ -215,7 +215,7 @@ static Module *import_module(Module *from, Node *imp) {
         }
         src = std_lib_source(name, &len);
         if (!src) {
-            err_at(imp, "the standard modules are io, fs, string, math, os, time, json, sqlite, chaos, color, cli, http",
+            err_at(imp, "the standard modules are io, fs, string, math, os, time, json, sqlite, chaos, color, cli, http, term",
                    "unknown standard module '%s'", path);
             return NULL;
         }

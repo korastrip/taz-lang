@@ -90,9 +90,18 @@ static bool write_files(const char *dir, Emitted *em) {
 
 /* ------------------------------------------------------------ C compiler */
 
+/* tcc is the fastest compiler for `taz run`, but only its x86-64 backend is
+   reliable: tcc 0.9.27 on ARM64 miscompiles a bool argument passed after a
+   large struct (see DESIGN.md). Elsewhere taz starts the search at cc. */
+#if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)
+#define TAZ_TRY_TCC "tcc"
+#else
+#define TAZ_TRY_TCC "cc"
+#endif
+
 static const char *find_cc(void) {
     static const char *found = NULL;
-    static const char *const cands[] = {"tcc", "cc", "gcc", "clang", "cl", NULL};
+    static const char *const cands[] = {TAZ_TRY_TCC, "cc", "gcc", "clang", "cl", NULL};
     const char *env = getenv("TAZ_CC");
     int i;
     if (env && env[0]) {

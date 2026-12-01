@@ -59,7 +59,7 @@ pub fn style(s: str, spec: str) -> str {
 // plain when that stream does not show colors.
 pub fn paint(s: str, spec: str, stream: int) -> str {
   codes = parse(spec)
-  if (codes == "" || !enabled(stream)) {
+  if (s == "" || codes == "" || !enabled(stream)) {
     return s
   }
   wrap(s, codes)

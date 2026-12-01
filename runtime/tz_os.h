@@ -12,6 +12,8 @@ void tz_os_exit(int64_t code);
 tz_res_str tz_os_cwd(void);
 tz_res_void tz_os_chdir(tz_str path);
 tz_str tz_os_name(void);
+void tz_os_catchinterrupt(void);  /* Ctrl-C sets a flag (os.interrupted) instead of killing the process */
+bool tz_os_interrupted(void);
 
 /* extern type Proc: the finished (or failed to start) child process of os.run. */
 typedef struct tz_os_Proc_obj *tz_os_Proc;

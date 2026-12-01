@@ -1,0 +1,28 @@
+tty: false false width>0: true
+Delete? [y/N] Please answer y or n.
+Delete? [y/N] confirm: true
+Delete? [y/N] confirm: false
+Keep? [Y/n] confirm: true
+Name [demo]: ask: My App
+Name [demo]: ask: demo
+Password: password: hunter2
+Region
+  1) eu
+  2) us
+  3) asia
+Choice [1-3]: Type a number between 1 and 3.
+Choice [1-3]: select: 1
+Region
+  1) eu
+  2) us
+  3) asia
+Choice [1-3]: select: 1
+NAME    SIZE  NOTE
+a.txt   12    small
+été.tz  3400
+x       1     colored
+interrupted: false
+More? [Y/n] confirm at end of input: true
+Again
+  1) a
+Choice [1-1]: error: select: end of input

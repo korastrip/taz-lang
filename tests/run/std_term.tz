@@ -1,0 +1,34 @@
+@imp "tz/io"
+@imp "tz/os"
+@imp "tz/term"
+@imp "tz/color"
+
+fn main() -> void! {
+  // stdin and stderr are not terminals here: questions read piped lines and
+  // progress output is silent.
+  io.print("tty: {term.tty(0)} {term.tty(1)} width>0: {term.width() > 0}")
+  io.print("confirm: {term.confirm("Delete?", false)}")
+  io.print("confirm: {term.confirm("Delete?", false)}")
+  io.print("confirm: {term.confirm("Keep?", true)}")
+  io.print("ask: {term.ask("Name", "demo")}")
+  io.print("ask: {term.ask("Name", "demo")}")
+  io.print("password: {try term.password("Password")}")
+  io.print("select: {try term.select("Region", ["eu", "us", "asia"])}")
+  io.print("select: {try term.select("Region", ["eu", "us", "asia"])}")
+  io.print(term.table(["NAME", "SIZE", "NOTE"], [["a.txt", "12", "small"], ["été.tz", "3400", ""], [color.red("x"), "1", "colored"]]))
+  p = term.progress("Copying", 10)
+  for (i in 0..<10) {
+    p.add(1)
+  }
+  p.finish()
+  s = term.spinner("Waiting")
+  s.tick()
+  s.done("ready")
+  os.catchinterrupt()
+  io.print("interrupted: {os.interrupted()}")
+  io.print("confirm at end of input: {term.confirm("More?", true)}")
+  match (term.select("Again", ["a"])) {
+    ok(i) => io.print("unexpected {i}")
+    err(e) => io.print("error: {e}")
+  }
+}

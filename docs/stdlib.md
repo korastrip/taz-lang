@@ -86,6 +86,26 @@ r = try http.new("PATCH", url).header("Authorization: Bearer {token}").withbody(
 joined with `, `), `r.json() -> json.Json!` and `r.check(method, url) -> void!`
 (`err("GET <url>: HTTP 404")` unless 2xx).
 
+## tz/term
+
+Questions, tables and progress output for command-line tools.
+
+| Function | Description |
+|---|---|
+| `confirm(question, def: bool) -> bool` | `Delete? [y/N]`; accepts y/yes/o/oui and n/no/non, asks again otherwise; `def` answers an empty line and the end of input |
+| `ask(question, def: str) -> str` | `Name [demo]:`, trimmed; `def` for an empty line or the end of input |
+| `password(prompt) -> str!` | reads a line without showing it (when stdin is a terminal); error at the end of input |
+| `select(question, items: [str]) -> int!` | numbered menu; answer by number or by item text; returns the index |
+| `table(header: [str], rows: [[str]]) -> str` | columns aligned by what shows on screen (colors and UTF-8 measured correctly), bold header; `[]` header for none |
+| `progress(label, total) -> Progress` | bar on stderr: `p.set(n)`, `p.add(n)`, `p.finish()` |
+| `spinner(label) -> Spinner` | `s.tick()` from the working loop, `s.done(message)` |
+| `tty(stream) -> bool` | stream 0, 1 or 2 is a terminal |
+| `width() -> int` | terminal columns (`$COLUMNS`, then 80, when unknown) |
+
+Questions read stdin line by line, so they work with piped answers too.
+Progress bars and spinners only draw when stderr is a terminal: output
+redirected to a file stays clean.
+
 ## tz/fs
 
 | Function | Description |
@@ -160,6 +180,7 @@ the pad functions count UTF-8 characters (an invalid byte counts as one characte
 | `exit(code: int)` | flush stdout/stderr and exit immediately |
 | `cwd() -> str!` / `chdir(path: str) -> void!` | working directory |
 | `name() -> str` | `"linux"`, `"macos"`, `"windows"`, `"freebsd"` or `"unix"` |
+| `catchinterrupt()` / `interrupted() -> bool` | after `catchinterrupt()`, Ctrl-C no longer kills the program: `interrupted()` becomes true, so a loop can stop and clean up (exit with 130 by convention) |
 | `run(cmd: str, args: [str]) -> Output!` | run `cmd` (searched in `PATH`) with `args`, stdin from the null device, capture output; error only if it cannot start |
 | `sh(cmd: str) -> Output!` | `run("sh", ["-c", cmd])`, or `cmd.exe /c` on Windows |
 

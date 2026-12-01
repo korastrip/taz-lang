@@ -2,6 +2,9 @@
 #ifndef _WIN32
 
 #define _POSIX_C_SOURCE 200809L
+#ifdef __APPLE__
+#define _DARWIN_C_SOURCE 1 /* TIOCGWINSZ */
+#endif
 
 #include <dirent.h>
 #include <errno.h>
@@ -13,9 +16,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
+#include <termios.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -243,6 +248,53 @@ bool tz_pf_chdir(tz_str path, tz_str *err) {
 
 bool tz_pf_is_windows(void) {
     return false;
+}
+
+bool tz_pf_isatty(int64_t stream) {
+    return isatty(stream == 0 ? 0 : stream == 2 ? 2 : 1) == 1;
+}
+
+int64_t tz_pf_term_width(void) {
+    struct winsize ws;
+    if (ioctl(1, TIOCGWINSZ, &ws) == 0 && ws.ws_col > 0) {
+        return (int64_t)ws.ws_col;
+    }
+    if (ioctl(2, TIOCGWINSZ, &ws) == 0 && ws.ws_col > 0) {
+        return (int64_t)ws.ws_col;
+    }
+    return 0;
+}
+
+bool tz_pf_set_echo(bool on) {
+    struct termios t;
+    if (!isatty(0) || tcgetattr(0, &t) != 0) {
+        return false;
+    }
+    if (on) {
+        t.c_lflag |= (tcflag_t)ECHO;
+    } else {
+        t.c_lflag &= ~(tcflag_t)ECHO;
+    }
+    return tcsetattr(0, TCSANOW, &t) == 0;
+}
+
+static volatile sig_atomic_t pf_interrupted = 0;
+
+static void pf_on_interrupt(int sig) {
+    (void)sig;
+    pf_interrupted = 1;
+}
+
+void tz_pf_catch_interrupt(void) {
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_handler = pf_on_interrupt;
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGINT, &sa, NULL);
+}
+
+bool tz_pf_interrupted(void) {
+    return pf_interrupted != 0;
 }
 
 bool tz_pf_ansi_terminal(int64_t stream) {

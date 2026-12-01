@@ -58,6 +58,13 @@ void tz_pf_write(int64_t stream, tz_str s); /* stream 1 = stdout, 2 = stderr; UT
    (on Windows, enables virtual terminal processing on the console). */
 bool tz_pf_ansi_terminal(int64_t stream);
 int tz_pf_read_line(tz_str *out); /* 1 line (without \n or \r\n), 0 end of input, -1 error */
+
+/* Terminals (tz/term) and interrupts (tz/os). */
+bool tz_pf_isatty(int64_t stream);   /* 0 stdin, 1 stdout, 2 stderr */
+int64_t tz_pf_term_width(void);      /* columns of the terminal on stdout or stderr, 0 if unknown */
+bool tz_pf_set_echo(bool on);        /* echo of typed characters on stdin; false if stdin is not a terminal */
+void tz_pf_catch_interrupt(void);    /* Ctrl-C sets a flag instead of killing the process */
+bool tz_pf_interrupted(void);        /* true once Ctrl-C was pressed after tz_pf_catch_interrupt */
 bool tz_pf_read_stdin(tz_str *out, tz_str *err);
 
 /* Portable helpers shared by the platform files and tz_<mod>.c files. */

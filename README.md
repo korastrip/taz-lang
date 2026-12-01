@@ -184,7 +184,7 @@ use it with. There is no runtime dispatch.
 
 **Modules.** `@imp "tz/io"` imports a standard module, `@imp "./util"` the file
 `util.tz` next to yours. Only `pub` declarations are visible from outside.
-Standard modules: io, fs, string, math, os, time, json, http, sqlite, chaos, color and cli
+Standard modules: io, fs, string, math, os, time, json, http, sqlite, chaos, color, term and cli
 (see [docs/stdlib.md](docs/stdlib.md) and [docs/cli.md](docs/cli.md)).
 
 **Memory.** Strings, lists and maps are reference counted and freed as soon as

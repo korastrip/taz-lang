@@ -8,6 +8,10 @@ pub extern fn exit(code: int) -> void
 pub extern fn cwd() -> str!
 pub extern fn chdir(path: str) -> void!
 pub extern fn name() -> str
+// After catchinterrupt(), Ctrl-C no longer kills the program: interrupted()
+// becomes true, so a loop can stop cleanly (exit code 130 by convention).
+pub extern fn catchinterrupt() -> void
+pub extern fn interrupted() -> bool
 
 extern type Proc
 extern fn spawn(cmd: str, args: [str]) -> Proc

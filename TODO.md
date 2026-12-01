@@ -83,9 +83,9 @@ Taz est d'abord un langage pour écrire des outils en ligne de commande : ce qui
 - [x] Complétion shell générée par `tz/cli` : `app --completion bash|zsh|fish` (sous-commandes imbriquées, flags de la commande et des parents ; testé dans bash et zsh)
 - [x] Flags lus depuis l'environnement : `app.env("token", "APP_TOKEN")` (ligne de commande > variable > config > défaut), affiché dans l'aide
 - [x] Fichier de config : `app.configfile(path)` + `cli.configdir(name)`, sous-ensemble de TOML (chaînes, nombres, booléens, listes, sections `[sub]`), erreurs avec fichier et ligne
-- [ ] Interaction : `term.confirm("Continuer ?")` `[y/N]`, `term.password("Mot de passe")` (saisie masquée), `term.select("Choix", items)`, `term.ask(question, défaut)` ; plain text quand stdin n'est pas un terminal
-- [ ] Affichage : tableaux alignés (`term.table(rows)`, compatible couleurs via `color.width`), barre de progression, spinner, largeur du terminal (`term.width()`)
-- [ ] Signaux : Ctrl-C propre (`os.oninterrupt` ou drapeau `os.interrupted()`) pour nettoyer avant de quitter, code 130
+- [x] Interaction (`tz/term`) : `confirm`, `ask`, `password` (saisie masquée, vérifiée sous pty), `select` ; fonctionnent aussi avec des réponses passées sur stdin
+- [x] Affichage : `term.table(header, rows)` (largeurs à l'écran, couleurs et UTF-8), `term.progress`, `term.spinner` (stderr, seulement sur un terminal), `term.width()`
+- [x] Signaux : `os.catchinterrupt()` + `os.interrupted()` (sigaction / SetConsoleCtrlHandler), vérifié avec un vrai SIGINT
 - [ ] Sorties : `io.printjson`, mode `--json` facile à ajouter dans `tz/cli`, codes de sortie documentés (0 ok, 1 erreur, 2 usage)
 - [ ] Distribution : workflow GitHub réutilisable qui compile un CLI Taz pour macOS (arm64, x86-64), Linux (x86-64, arm64) et Windows et publie une release ; `taz build --static` sous Linux ; doc « publier un CLI »
 - [ ] Exemples complets : `examples/cli_todo.tz` (fait), un client d'API (avec `tz/http`), un outil qui pilote d'autres commandes (comme easy-docker)

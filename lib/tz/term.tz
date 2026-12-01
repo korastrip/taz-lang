@@ -1,0 +1,271 @@
+// tz/term: questions, tables and progress for command-line tools.
+//
+//   if (term.confirm("Delete 3 files?", false)) { ... }
+//   name = term.ask("Project name", "demo")
+//   pw = try term.password("Password")
+//   i = try term.select("Region", ["eu", "us", "asia"])
+//   io.print(term.table(["NAME", "SIZE"], rows))
+//   p = term.progress("Downloading", 120)
+//   p.add(1) ... p.finish()
+//
+// Questions read stdin line by line, so they also work when answers are piped
+// in. Progress bars and spinners are drawn on stderr, and only when it is a
+// terminal: redirected output stays clean.
+@imp "tz/color"
+@imp "tz/io"
+@imp "tz/string"
+
+// true if stream 0 (stdin), 1 (stdout) or 2 (stderr) is a terminal.
+pub extern fn tty(stream: int) -> bool
+// Width of the terminal in columns ($COLUMNS, then 80, when it is unknown).
+pub extern fn width() -> int
+extern fn echo(on: bool) -> bool
+
+// ---------------------------------------------------------------- questions
+
+// A yes/no question; def answers an empty line (and the end of input).
+pub fn confirm(question: str, def: bool) -> bool {
+  hint = if (def) { "[Y/n]" } else { "[y/N]" }
+  while (true) {
+    match (io.input("{question} {hint} ")) {
+      none => {
+        newline()
+        return def
+      }
+      line => {
+        a = string.lower(string.trim(line))
+        if (a == "") {
+          return def
+        }
+        if (a == "y" || a == "yes" || a == "o" || a == "oui") {
+          return true
+        }
+        if (a == "n" || a == "no" || a == "non") {
+          return false
+        }
+        io.print("Please answer y or n.")
+      }
+    }
+  }
+  def
+}
+
+// A line of text; def answers an empty line (and the end of input).
+pub fn ask(question: str, def: str) -> str {
+  prompt = if (def == "") { "{question}: " } else { "{question} [{def}]: " }
+  match (io.input(prompt)) {
+    none => {
+      newline()
+      def
+    }
+    line => {
+      a = string.trim(line)
+      if (a == "") { def } else { a }
+    }
+  }
+}
+
+// A secret typed without being shown. When stdin is not a terminal the line
+// is read as is (for scripts that pipe it in).
+pub fn password(prompt: str) -> str! {
+  hidden = echo(false)
+  r = io.input("{prompt}: ")
+  if (hidden) {
+    echo(true)
+    io.write("\n")
+  }
+  match (r) {
+    none => err("password: end of input")
+    line => line
+  }
+}
+
+// Picks one of items by number; returns its index (0-based).
+pub fn select(question: str, items: [str]) -> int! {
+  if (len(items) == 0) {
+    return err("select: no items")
+  }
+  io.print(question)
+  for (i, it in items) {
+    io.print("  {i + 1}) {it}")
+  }
+  while (true) {
+    match (io.input("Choice [1-{len(items)}]: ")) {
+      none => {
+        newline()
+        return err("select: end of input")
+      }
+      line => {
+        a = string.trim(line)
+        match (string.parseint(a)) {
+          ok(n) => {
+            if (n >= 1 && n <= len(items)) {
+              return n - 1
+            }
+          }
+          err(e) => {
+            for (i, it in items) {
+              if (it == a) {
+                return i
+              }
+            }
+          }
+        }
+        io.print("Type a number between 1 and {len(items)}.")
+      }
+    }
+  }
+  0
+}
+
+fn newline() {
+  if (tty(0)) {
+    io.write("\n")
+  }
+}
+
+// ---------------------------------------------------------------- tables
+
+// Columns aligned on their widest cell (colors and UTF-8 are measured by
+// what shows on screen); the header is bold when colors are on. The last
+// column is not padded.
+pub fn table(header: [str], rows: [[str]]) -> str {
+  all: [[str]] = []
+  if (len(header) > 0) {
+    all.push(header)
+  }
+  for (r in rows) {
+    all.push(r)
+  }
+  widths: [int] = []
+  for (r in all) {
+    for (i, cell in r) {
+      w = color.width(cell)
+      if (i >= len(widths)) {
+        widths.push(w)
+      } else if (w > widths[i]) {
+        widths[i] = w
+      }
+    }
+  }
+  out: [str] = []
+  for (k, r in all) {
+    cells: [str] = []
+    for (i, cell in r) {
+      c = cell
+      if (i < len(r) - 1) {
+        c = c + string.repeat(" ", widths[i] - color.width(cell))
+      }
+      if (k == 0 && len(header) > 0) {
+        c = color.bold(c)
+      }
+      cells.push(c)
+    }
+    out.push(string.trimright(string.join(cells, "  ")))
+  }
+  string.join(out, "\n")
+}
+
+// ---------------------------------------------------------------- progress
+
+// A progress bar on stderr. State is kept in lists, so the copies made when
+// passing it around share it.
+pub struct Progress {
+  label: str
+  total: int
+  state: [int]  // done, last drawn percentage, last drawn length
+}
+
+pub fn progress(label: str, total: int) -> Progress {
+  p = Progress{label: label, total: total, state: [0, -1, 0]}
+  p.draw()
+  p
+}
+
+pub fn Progress.set(self, done: int) {
+  n = done
+  if (n < 0) {
+    n = 0
+  }
+  if (self.total > 0 && n > self.total) {
+    n = self.total
+  }
+  self.state[0] = n
+  self.draw()
+}
+
+pub fn Progress.add(self, n: int) {
+  self.set(self.state[0] + n)
+}
+
+// Draws the final state and moves to the next line.
+pub fn Progress.finish(self) {
+  self.state[1] = -1
+  self.draw()
+  if (tty(2)) {
+    io.ewrite("\n")
+  }
+}
+
+fn Progress.draw(self) {
+  if (!tty(2)) {
+    return
+  }
+  done = self.state[0]
+  pct = if (self.total > 0) { done * 100 / self.total } else { 0 }
+  if (pct == self.state[1]) {
+    return
+  }
+  self.state[1] = pct
+  count = "{done}/{self.total}"
+  barw = width() - string.count(self.label) - string.count(count) - 12
+  if (barw > 40) {
+    barw = 40
+  }
+  bar = ""
+  if (barw >= 5) {
+    fill = if (self.total > 0) { barw * done / self.total } else { 0 }
+    bar = "[" + color.paint(string.repeat("#", fill), "green", 2) + string.repeat(".", barw - fill) + "] "
+  }
+  line = "{self.label} {bar}{string.padleft(str(pct), 3, " ")}% ({count})"
+  redraw(line, self.state)
+}
+
+// Rewrites the current stderr line, clearing what the previous one left.
+fn redraw(line: str, state: [int]) {
+  w = color.width(line)
+  pad = if (state[2] > w) { string.repeat(" ", state[2] - w) } else { "" }
+  state[2] = w
+  io.ewrite("\r{line}{pad}")
+}
+
+// A spinner on stderr for work of unknown length: call tick() from the loop
+// that does the work, then done(message).
+pub struct Spinner {
+  label: str
+  state: [int]  // frame, unused, last drawn length
+}
+
+pub fn spinner(label: str) -> Spinner {
+  s = Spinner{label: label, state: [0, 0, 0]}
+  s.tick()
+  s
+}
+
+pub fn Spinner.tick(self) {
+  if (!tty(2)) {
+    return
+  }
+  frames = ["|", "/", "-", "\\"]
+  f = frames[self.state[0] % len(frames)]
+  self.state[0] = self.state[0] + 1
+  redraw("{color.paint(f, "cyan", 2)} {self.label}", self.state)
+}
+
+pub fn Spinner.done(self, message: str) {
+  if (!tty(2)) {
+    return
+  }
+  redraw("{color.paint("ok", "green", 2)} {message}", self.state)
+  io.ewrite("\n")
+}
