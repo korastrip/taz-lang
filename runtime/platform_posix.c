@@ -350,6 +350,47 @@ static bool pf_drain(int fdo, int fde, tz_strbuf *bo, tz_strbuf *be) {
     return true;
 }
 
+/* posix_spawnp cannot always report that exec failed (glibc before 2.24,
+   emulated systems): the child just exits with 127. Look the command up in
+   PATH first so a missing command is always the error ENOENT. Returns 0 or
+   an errno value. */
+static int pf_find_command(const char *cmd) {
+    const char *path;
+    const char *p;
+    if (strchr(cmd, '/')) {
+        return access(cmd, X_OK) == 0 ? 0 : errno;
+    }
+    path = getenv("PATH");
+    if (path == NULL || path[0] == '\0') {
+        path = "/usr/bin:/bin";
+    }
+    p = path;
+    for (;;) {
+        const char *e = strchr(p, ':');
+        size_t dl = e ? (size_t)(e - p) : strlen(p);
+        size_t cl = strlen(cmd);
+        char *full = (char *)tz_alloc(dl + cl + 3);
+        bool ok;
+        if (dl == 0) {
+            full[0] = '.';
+            dl = 1;
+        } else {
+            memcpy(full, p, dl);
+        }
+        full[dl] = '/';
+        memcpy(full + dl + 1, cmd, cl + 1);
+        ok = access(full, X_OK) == 0;
+        tz_free(full);
+        if (ok) {
+            return 0;
+        }
+        if (!e) {
+            return ENOENT;
+        }
+        p = e + 1;
+    }
+}
+
 bool tz_pf_run(tz_list_str argv, tz_pf_proc *res, tz_str *err) {
     int64_t argc = tz_list_str_len(argv);
     int po[2] = {-1, -1};
@@ -380,6 +421,10 @@ bool tz_pf_run(tz_list_str argv, tz_pf_proc *res, tz_str *err) {
     if (cmd.len == 0) {
         *err = tz_err_cstr("run: empty command");
         return false;
+    }
+    rc = pf_find_command(cmd.ptr);
+    if (rc != 0) {
+        return pf_fail("run", cmd, rc, err);
     }
     if (pipe(po) != 0 || pipe(pe) != 0) {
         int e = errno;

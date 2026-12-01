@@ -48,7 +48,7 @@
 ## Milestone 7 : polish
 - [x] Génériques monomorphisés en codegen
 - [x] Passe qualité sur les messages d'erreur (relecture des 49 tests d'erreurs, 5 messages améliorés, lignes très longues tronquées autour de l'erreur, cycle d'import complet)
-- [ ] CI verte sur GitHub (il faut pousser). Reproduit en local : macOS arm64 (natif), Linux arm64 (Docker : gcc, clang, tcc, valgrind, LSan ; tests 177/177, qualité 128/128), Windows x86-64 (mingw + Wine : 123/124), Linux x86-64 (en cours)
+- [ ] CI verte sur GitHub (il faut pousser). Reproduit en local : macOS arm64 (natif), Linux arm64 (Docker : gcc, clang, tcc, valgrind, LSan ; tests 177/177, qualité 128/128), Windows x86-64 (mingw + Wine : 123/124, `std_os` appelle `sh`), Linux x86-64 (Docker émulé : tout passe après correction de `os.run` sur une commande absente)
 - [x] Timings (`scripts/bench_run.sh`) : avec tcc (Linux) 13 ms à froid (< 150 ms) et 0,8 ms en cache (< 10 ms) ; avec cc sur macOS 500 ms à froid, 2–4 ms en cache
 
 ## Demandes ouvertes des autres agents vers le compilateur
