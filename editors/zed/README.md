@@ -14,7 +14,7 @@ editors/zed/
   languages/taz/
     config.toml               file types, comments, brackets, tab size
     highlights.scm  brackets.scm  indents.scm  outline.scm
-    textobjects.scm  injections.scm  runnables.scm
+    textobjects.scm  runnables.scm
     tasks.json                `taz run` / `taz check` / `taz test` tasks
 ```
 
@@ -86,6 +86,9 @@ path = "tree-sitter-taz"
    the language selector in the status bar should say "Taz".
 
 If something goes wrong, `zed: open log` shows the grammar fetch/compile errors.
+After the grammar `repository` changes (it used to be a `file://` URL), delete
+`editors/zed/grammars/` once: Zed refuses to reuse a clone of another
+repository ("already exists, but is not a git clone of ...").
 Zed needs a C toolchain download (wasi-sdk) the first time it compiles a
 grammar; that happens automatically.
 
@@ -131,8 +134,7 @@ entries into your project's `.zed/tasks.json`.
 ## Notes
 
 - Interpolated expressions are parsed natively by the grammar (`interpolation`
-  nodes), so `injections.scm` has no injections; it exists so Zed finds the file
-  and as a place for future ones.
+  nodes), so there is no `injections.scm` (Zed rejects one without captures).
 - Zed applies the **last** matching pattern in `highlights.scm`, while the
   tree-sitter CLI applies the first. The file is written for Zed (general rules
   first, specific ones after).
