@@ -1,10 +1,10 @@
 # Status
 
 ## compiler
-- done: lexer (newline rules, nested comments, bidi/UTF-8 rejection, interpolation tokens, shebang), parser with error recovery, resolver + type checker (inference, let, T?/T!/try, structs, enums, match + exhaustiveness, methods, lists, maps, modules/pub/circular imports, generics, @impc blocks), runtime/tz_runtime.h rewritten (macro-based list/map/opt/res instantiations, all old names kept), Makefile (`make BUILD=build/compiler`, test/quality/fuzz/clean, CFLAGS_EXTRA/LDFLAGS_EXTRA).
-- works: `TAZ_HOME=$PWD build/compiler/taz check file.tz` (reference.tz and most tests/run pass check).
-- NOT done: runtime/tz_runtime.c (missing!), codegen (src/codegen.c), run/build/emit/test/bind, cache, embedding, taz.toml, grammar/*.peg. `taz run` does not work yet.
-- next: tz_runtime.c, codegen, driver run/emit, grammar files.
+- done: lexer, parser (depth cap), checker, runtime/tz_runtime.c, src/codegen.c, driver (check/emit/run cached/build/test/bind), taz.toml, taz bind, @impc/unsafe/ptr, embedded runtime + stdlib (TAZ_HOME overrides), grammar/*.peg, build.bat (untested: no Windows here), README.
+- tests: 177 golden (0 pending), tests/bind + tests/project, quality.sh 128/128 (clang strict -O0/-O2, ASan+UBSan, determinism), fuzz 4000 inputs clean, 0 leaks (macOS `leaks --atExit`) on every test program.
+- perf (bench/RESULTS.md): within 0-25% of Rust with overflow checks except lists (1.44x, see coord/BUGS.md).
+- not done: libtcc in-memory backend (tcc CLI is used when installed; no tcc on this Mac), Windows/CI runs, language server.
 
 ## stdlib
 - done: runtime/platform.h + platform_posix.c + platform_win32.c (all OS calls; win32 written but not compiled: no Windows toolchain here), runtime/tz_{io,fs,string,math,os,time,json,sqlite,chaos}.{h,c}
@@ -23,12 +23,10 @@
 - done: tree-sitter-taz/ (grammar.js + external scanner for newlines/nested comments/string content; 37 corpus tests pass; every .tz in examples/ lib/ tests/ parses clean via `tree-sitter-taz/script/parse-repo.sh`)
 - done: editors/zed/ (extension.toml, config, highlights/brackets/indents/outline/textobjects/injections/runnables, tasks.json, README). Queries validated with `tree-sitter query`.
 - lead: to try it in Zed, commit tree-sitter-taz/, run `editors/zed/update-grammar-rev.sh`, then `zed: install dev extension` -> editors/zed (see editors/zed/README.md)
-- next: align with grammar/lexical.peg + syntax.peg once they exist; re-run parse-repo.sh as new .tz files land
+- done (compiler, 2026-12-01): aligned with grammar/syntax.peg (Go-style precedence, @impc blocks); corpus 37/37, every repo .tz parses. To do: commit, then editors/zed/update-grammar-rev.sh.
 
 ## cli
-- done (unchecked, no compiler yet): lib/tz/cli.tz (flags str/int/float/bool/list, short aliases, 1 or 2 dashes, `=` or next-arg values, --no-x, bool clusters, required, positionals arg/optarg/rest, nested subcommands with global parent flags, generated help/usage/--version, errors with edit-distance suggestions, parse/run/runwith/fail), API doc docs/cli.md
-- not done: tests/run/std_cli* goldens, examples/cli_todo.tz (stopped early on coordinator request)
-- next: `taz check lib/tz/cli.tz` once the checker lands, then goldens (all flag spellings, subcommands, errors, help) and the todo example
+- done: lib/tz/cli.tz compiles and runs; goldens tests/run/std_cli_{flags,sub,run,greet}; examples/cli_todo.tz.
 
 ## bench
 - done: bench/{fib,loops,mandelbrot,nbody,strings,lists,maps,structs,hello}/main.{tz,go,c,rs,py}, all non-Taz outputs match; runner `bench/run.sh [--quick] [--no-python] [name…]` (TAZ=…) → bench/RESULTS.md (runtime, startup/dev loop, build time, binary size; Taz n/a when it can't build)
