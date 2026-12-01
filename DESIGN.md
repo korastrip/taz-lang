@@ -137,6 +137,8 @@ With `TZ_CHAOS=0`, `tz_chaos_fail` and `tz_chaos_delay` compile to nothing (`sta
 - 2026-12-01 (compiler): option/result constructors `tz_opt_M_some/none`, `tz_res_M_ok/err` take ownership of their argument (exception to "arguments are borrowed"). Runtime instantiations use guarded TZ_FWD_/TZ_DEF_/TZ_PROTO_/TZ_IMPL_ sections and the TZ_LIST_*/TZ_MAP_*/TZ_OPT_*/TZ_RES_* macros of tz_runtime.h.
 - 2026-12-01 (compiler): builtins: len str int float ok err print assert panic; methods: list push/pop/insert/remove/clear/slice/contains, map get/has/remove/keys/values/clear, str slice, opt/res unwrap/or/is_*; params and loop/pattern variables are immutable; names cannot be redeclared in inner scopes.
 - 2026-12-01 (compiler): raw C declarations go in an `@impc "h.h" { fn …; type …; let NAME: T }` block, with C scalar types c_int, c_uint, c_long, c_size, c_double… allowed only there.
+- 2026-12-01 (bench): benchmarks print integer checksums only (floats via `int(x * 1e9)`); every program uses the same LCG and mod-1e9+7 hashes kept non-negative so Python's floor `%` matches C. Mandelbrot puts each product in its own statement (and `float64()` in Go) so no language fuses an FMA, which would change the checksum.
+- 2026-12-01 (bench): maps use `m.has(k)` then `m[k]` (returns V, as lib/tz/json.tz does), and the other languages do the same three operations. Python is run 1-3 times only. Rust is measured twice: `-C opt-level=3`, and with `overflow-checks=on` as the reference cost of checked arithmetic.
 
 ## 6. Known limitations
 - Reference counting does not collect cycles (v1). A list that contains itself, directly or through structs, leaks.

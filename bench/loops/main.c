@@ -7,7 +7,7 @@ static int64_t sumsq(int64_t n) {
     for (int64_t i = 1; i <= n; i++) {
         total += i * i;
         if (total > 1000000000000) {
-            total -= 999999999989;
+            total = total % 999999999989;
         }
     }
     return total;

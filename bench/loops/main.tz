@@ -1,6 +1,6 @@
 @imp "tz/io"
 
-// Integer loops with checked arithmetic: a sum of squares kept below 10^12 by a
+// Integer loops with checked arithmetic: a sum of squares reduced modulo a prime by a
 // data-dependent branch (so C compilers cannot replace the loop with a formula),
 // then the longest Collatz chain below 300000.
 
@@ -9,7 +9,7 @@ fn sumsq(n: int) -> int {
   for (i in 1...n) {
     total += i * i
     if (total > 1000000000000) {
-      total -= 999999999989
+      total = total % 999999999989
     }
   }
   total

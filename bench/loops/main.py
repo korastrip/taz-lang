@@ -3,7 +3,7 @@ def sumsq(n):
     for i in range(1, n + 1):
         total += i * i
         if total > 1000000000000:
-            total -= 999999999989
+            total = total % 999999999989
     return total
 
 

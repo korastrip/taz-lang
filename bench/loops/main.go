@@ -7,7 +7,7 @@ func sumsq(n int64) int64 {
 	for i := int64(1); i <= n; i++ {
 		total += i * i
 		if total > 1000000000000 {
-			total -= 999999999989
+			total = total % 999999999989
 		}
 	}
 	return total

@@ -204,11 +204,16 @@ def write_results(benches, langs, res, builds, sizes, startup):
             else:
                 cells.append("n/a")
         L.append("| %s | %s |" % (b, " | ".join(cells)))
-    analysis = os.path.join(HERE, "ANALYSIS.md")
-    if os.path.exists(analysis):
-        with open(analysis) as f:
-            L += ["", f.read().rstrip()]
-    with open(os.path.join(HERE, "RESULTS.md"), "w") as f:
+    L += ["", "Go build times are with a warm Go build cache (std already compiled)."]
+    # The hand-written analysis section (from "## Analysis" on) is kept across reruns.
+    path = os.path.join(HERE, "RESULTS.md")
+    if os.path.exists(path):
+        with open(path) as f:
+            old = f.read()
+        i = old.find("\n## Analysis")
+        if i >= 0:
+            L += [old[i:].rstrip()]
+    with open(path, "w") as f:
         f.write("\n".join(L) + "\n")
     print("wrote bench/RESULTS.md")
 

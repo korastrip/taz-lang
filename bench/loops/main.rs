@@ -3,7 +3,7 @@ fn sumsq(n: i64) -> i64 {
     for i in 1..=n {
         total += i * i;
         if total > 1000000000000 {
-            total -= 999999999989;
+            total = total % 999999999989;
         }
     }
     total

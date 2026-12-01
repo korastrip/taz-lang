@@ -31,4 +31,6 @@
 - next: `taz check lib/tz/cli.tz` once the checker lands, then goldens (all flag spellings, subcommands, errors, help) and the todo example
 
 ## bench
-- not started
+- done: bench/{fib,loops,mandelbrot,nbody,strings,lists,maps,structs,hello}/main.{tz,go,c,rs,py}, all non-Taz outputs match; runner `bench/run.sh [--quick] [--no-python] [name…]` (TAZ=…) → bench/RESULTS.md (runtime, startup/dev loop, build time, binary size; Taz n/a when it can't build)
+- done: first RESULTS.md with C/Go/Rust/rust-ck/Python baselines (Taz n/a: no compiler build yet)
+- next: once `make BUILD=build/bench` produces taz, rerun, inspect `bench/.build/<name>/emit/`, file perf bugs

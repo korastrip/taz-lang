@@ -76,7 +76,10 @@
 - [ ] Débloquer les tests `// pending:` (21 run, 4 erreurs) une fois la syntaxe tranchée
 
 ## Bench
-- [ ] Récupérer le rapport de l'agent bench (`bench/RESULTS.md`), relancer avec Taz quand `taz build` marche
+- [x] 9 benchmarks en Taz/Go/C/Rust/Python + runner `bench/run.sh`, références C/Go/Rust/Python mesurées (`bench/RESULTS.md`)
+- [ ] Relancer avec Taz quand `taz build` marche : `make BUILD=build/bench && bench/run.sh`, corriger la syntaxe des `bench/*/main.tz` si le checker la rejette
+- [ ] Vérifier dans le C émis : helpers d'arithmétique `static inline`, refcount en lisant des structs dans une liste, copies dans l'interpolation et `acc + "ab"`, hash calculé plusieurs fois dans les maps
+- [ ] Objectif : surcoût de l'arithmétique vérifiée dans la marge de Rust avec `overflow-checks` (0–25 %)
 - [ ] Remonter les problèmes de perf du C généré dans `coord/BUGS.md`
 
 ## Extension Zed
