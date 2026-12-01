@@ -43,8 +43,50 @@ quotes, so it works too. tz/cli never strips quotes itself.)
 | Order | Flags and positionals can be mixed: `todo add "buy milk" --prio 2`. |
 
 `-h`, `-help`, `--help` print help for the command they appear in. `--version`
-(and `-version`) prints `name version` when a version is set. These names are
-reserved: defining a flag called `help`, `version` or short `h` panics.
+(and `-version`) prints `name version` when a version is set.
+`--completion bash|zsh|fish` (before any subcommand) prints a shell completion
+script. These names are reserved: defining a flag called `help`, `version`,
+`completion` or short `h` panics.
+
+## Environment and config file
+
+A flag that is not on the command line takes its value from its environment
+variable (`app.env`), then from the config file (`app.configfile`), then its
+default. The help shows `(env: VAR)`, and `m.has(name)` is true whatever the
+source.
+
+```
+app.str("token", "t", "", "API token")
+app.env("token", "GAT_TOKEN")
+app.configfile(fs.join(cli.configdir("gat"), "config.toml"))
+```
+
+The config file is a small subset of TOML: `name = value` lines with
+`"strings"` (escapes `\"`, `\\`, `\n`, `\t`), numbers, `true`/`false` or
+`["lists", "of strings"]` for list flags, `# comments`, and `[sub]` /
+`[sub.subsub]` sections for the flags of subcommands. A missing file is
+ignored; an unknown name, a bad value or a syntax error is a parse error that
+names the file and the line.
+
+```toml
+token = "abc123"
+verbose = true
+tag = ["prod", "eu"]
+
+[deploy]
+region = "us"
+```
+
+## Shell completion
+
+```sh
+gat --completion bash > /etc/bash_completion.d/gat     # or source it in ~/.bashrc
+gat --completion zsh  > ~/.zsh/_gat                     # sourced after compinit
+gat --completion fish > ~/.config/fish/completions/gat.fish
+```
+
+The scripts complete subcommand names (nested ones included), the flags of
+the current command and of its parents, and fall back to file names.
 
 ## Defining an app
 
@@ -66,6 +108,9 @@ optional one...).
 | `app.rest(name, help)` | all remaining positionals, zero or more (one or more with `require`); must be last |
 | `app.sub(name, about) -> App` | a subcommand, itself an `App` (flags, args, subs of its own) |
 | `app.version(v)` | enables `--version` (shared by all subcommands) |
+| `app.env(name, var)` | the flag also reads the environment variable `var` (a list flag splits it on commas) |
+| `app.configfile(path)` | reads default flag values from a config file if it exists (see below) |
+| `cli.configdir(name) -> str` | the usual place for it: `$XDG_CONFIG_HOME/name`, `%APPDATA%\name` on Windows, else `~/.config/name` |
 
 `short` is `""` for no alias. Flags and positionals share one namespace per
 command.

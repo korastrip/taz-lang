@@ -80,9 +80,9 @@ Un CLI appelle des API ; il ne sert pas de pages. Le client est dans le périmè
 
 ## Outils CLI (la priorité de Taz)
 Taz est d'abord un langage pour écrire des outils en ligne de commande : ce qui suit passe avant le reste.
-- [ ] Complétion shell générée par `tz/cli` : `app completion bash|zsh|fish` (sous-commandes, flags, valeurs)
-- [ ] Flags lus depuis l'environnement : `app.env("token", "APP_TOKEN")` (ordre : ligne de commande > variable > défaut), affiché dans l'aide
-- [ ] Fichier de config : lecture de `~/.config/<app>/config.toml` ou `.json` (module `tz/config` ou dans `tz/cli`), mêmes noms que les flags
+- [x] Complétion shell générée par `tz/cli` : `app --completion bash|zsh|fish` (sous-commandes imbriquées, flags de la commande et des parents ; testé dans bash et zsh)
+- [x] Flags lus depuis l'environnement : `app.env("token", "APP_TOKEN")` (ligne de commande > variable > config > défaut), affiché dans l'aide
+- [x] Fichier de config : `app.configfile(path)` + `cli.configdir(name)`, sous-ensemble de TOML (chaînes, nombres, booléens, listes, sections `[sub]`), erreurs avec fichier et ligne
 - [ ] Interaction : `term.confirm("Continuer ?")` `[y/N]`, `term.password("Mot de passe")` (saisie masquée), `term.select("Choix", items)`, `term.ask(question, défaut)` ; plain text quand stdin n'est pas un terminal
 - [ ] Affichage : tableaux alignés (`term.table(rows)`, compatible couleurs via `color.width`), barre de progression, spinner, largeur du terminal (`term.width()`)
 - [ ] Signaux : Ctrl-C propre (`os.oninterrupt` ou drapeau `os.interrupted()`) pour nettoyer avant de quitter, code 130

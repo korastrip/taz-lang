@@ -27,15 +27,16 @@ A tiny git-like tool
 Usage: gat [options] <command>
 
 Commands:
-  commit           Record changes
-  remote           Manage remotes
-  log              Show history
+  commit                    Record changes
+  remote                    Manage remotes
+  log                       Show history
 
 Options:
-  -v, --verbose    Print more
-  -C, --dir <str>  Run as if started in this directory (default: .)
-  -h, --help       Show this help
-      --version    Show the version
+  -v, --verbose             Print more
+  -C, --dir <str>           Run as if started in this directory (default: .)
+  -h, --help                Show this help
+      --version             Show the version
+      --completion <shell>  Print a completion script for bash, zsh or fish
 
 $ gat remote add -h
 Add a remote

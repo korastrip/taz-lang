@@ -5,6 +5,7 @@
 // An App only holds lists and maps (reference types), so methods called on a
 // copy still define flags on the same command.
 
+@imp "tz/fs"
 @imp "tz/io"
 @imp "tz/os"
 @imp "tz/string"
@@ -25,6 +26,7 @@ pub struct Flag {
   showdef: bool
   help: str
   need: bool
+  env: str
 }
 
 pub struct Arg {
@@ -65,23 +67,23 @@ pub fn App.version(self, v: str) {
 }
 
 pub fn App.str(self, name: str, short: str, def: str, help: str) {
-  self.addflag(Flag{name: name, short: short, kind: Kind.text, def: def, showdef: def != "", help: help, need: false})
+  self.addflag(Flag{name: name, short: short, kind: Kind.text, def: def, showdef: def != "", help: help, need: false, env: ""})
 }
 
 pub fn App.int(self, name: str, short: str, def: int, help: str) {
-  self.addflag(Flag{name: name, short: short, kind: Kind.whole, def: str(def), showdef: def != 0, help: help, need: false})
+  self.addflag(Flag{name: name, short: short, kind: Kind.whole, def: str(def), showdef: def != 0, help: help, need: false, env: ""})
 }
 
 pub fn App.float(self, name: str, short: str, def: float, help: str) {
-  self.addflag(Flag{name: name, short: short, kind: Kind.real, def: str(def), showdef: def != 0.0, help: help, need: false})
+  self.addflag(Flag{name: name, short: short, kind: Kind.real, def: str(def), showdef: def != 0.0, help: help, need: false, env: ""})
 }
 
 pub fn App.bool(self, name: str, short: str, help: str) {
-  self.addflag(Flag{name: name, short: short, kind: Kind.toggle, def: "false", showdef: false, help: help, need: false})
+  self.addflag(Flag{name: name, short: short, kind: Kind.toggle, def: "false", showdef: false, help: help, need: false, env: ""})
 }
 
 pub fn App.list(self, name: str, short: str, help: str) {
-  self.addflag(Flag{name: name, short: short, kind: Kind.many, def: "", showdef: false, help: help, need: false})
+  self.addflag(Flag{name: name, short: short, kind: Kind.many, def: "", showdef: false, help: help, need: false, env: ""})
 }
 
 // Makes a flag, or the rest positional, mandatory.
@@ -107,6 +109,53 @@ pub fn App.require(self, name: str) {
     i += 1
   }
   panic("cli: require: {self.path} has no flag or rest argument named {name}")
+}
+
+// The flag also takes its value from the environment variable var when it
+// is not on the command line (command line > environment > config > default).
+// A list flag splits the variable on commas.
+pub fn App.env(self, name: str, var: str) {
+  i = 0
+  while (i < len(self.flags)) {
+    f = self.flags[i]
+    if (f.name == name) {
+      f.env = var
+      self.flags[i] = f
+      return
+    }
+    i += 1
+  }
+  panic("cli: env: {self.path} has no flag named {name}")
+}
+
+// Reads defaults for the flags from a config file when it exists (command
+// line > environment > config > default). Format: one "name = value" per
+// line, values are "strings", numbers, true/false or ["lists", "of strings"];
+// "# comments"; [sub] or [sub.subsub] sections hold the flags of subcommands.
+// configdir("app") gives the usual directory: $XDG_CONFIG_HOME/app or
+// ~/.config/app.
+pub fn App.configfile(self, path: str) {
+  self.meta["config"] = path
+}
+
+pub fn configdir(name: str) -> str {
+  match (os.env("XDG_CONFIG_HOME")) {
+    none => {}
+    d => {
+      if (d != "") {
+        return fs.join(d, name)
+      }
+    }
+  }
+  match (os.env("APPDATA")) {
+    none => {}
+    d => {
+      if (os.name() == "windows" && d != "") {
+        return fs.join(d, name)
+      }
+    }
+  }
+  fs.join(fs.join(os.env("HOME").or("."), ".config"), name)
 }
 
 pub fn App.arg(self, name: str, help: str) {
@@ -168,8 +217,8 @@ fn App.taken(self, name: str) -> bool {
 
 fn App.addflag(self, f: Flag) {
   checkname(f.name, "flag")
-  if (f.name == "help" || f.name == "version" || f.short == "h") {
-    panic("cli: --help, -h and --version are reserved ({self.path})")
+  if (f.name == "help" || f.name == "version" || f.name == "completion" || f.short == "h") {
+    panic("cli: --help, -h, --version and --completion are reserved ({self.path})")
   }
   if (self.taken(f.name)) {
     panic("cli: duplicate name {f.name} in {self.path}")
@@ -316,12 +365,27 @@ fn parsein(root: App, args: [str], trail: [str]) -> Matches! {
       out.help = "{root.name} {root.versionstr()}\n"
       return out
     }
+    if (len(apps) == 1 && (a == "--completion" || string.prefix(a, "--completion="))) {
+      shell = ""
+      if (a == "--completion") {
+        if (i >= len(args)) {
+          return err("flag --completion needs a value (bash, zsh or fish)")
+        }
+        shell = args[i]
+      } else {
+        shell = a.slice(13, len(a))
+      }
+      out = ms[0]
+      out.help = try completion(root, shell)
+      return out
+    }
     i = try takeflag(apps, ms, args, i, a)
   }
   leaf = apps[len(apps) - 1]
   if (len(leaf.subs) > 0) {
     return err("missing command")
   }
+  try fallbacks(root, apps, ms, trail)
   k = 0
   while (k < len(apps)) {
     for (f in apps[k].flags) {
@@ -649,6 +713,9 @@ fn optright(f: Flag) -> str {
   if (f.showdef) {
     parts.push("(default: {f.def})")
   }
+  if (f.env != "") {
+    parts.push("(env: {f.env})")
+  }
   string.join(parts, " ")
 }
 
@@ -686,6 +753,10 @@ pub fn App.help(self) -> str {
   if (len(self.up) == 0 && self.versionstr() != "") {
     o.left.push("    --version")
     o.right.push("Show the version")
+  }
+  if (len(self.up) == 0) {
+    o.left.push("    --completion <shell>")
+    o.right.push("Print a completion script for bash, zsh or fish")
   }
   secs.push(o)
   g = Section{title: "Global options:", left: [], right: []}
@@ -863,4 +934,377 @@ pub fn Matches.sub(self) -> Matches {
 
 pub fn Matches.fail(self, msg: str) {
   self.app.fail(msg)
+}
+
+// ---------------------------------------------------------------- environment and config file
+
+// Flags not given on the command line take their value from their
+// environment variable, then from the config file.
+fn fallbacks(root: App, apps: [App], ms: [Matches], trail: [str]) -> void! {
+  path = root.meta["config"].or("")
+  conf = try loadconfig(path)
+  known: {str: bool} = {}
+  configkeys(root, "", known)
+  for (key in conf.keys()) {
+    if (!known.has(key)) {
+      hint = suggest(key, known.keys())
+      if (hint != "") {
+        return err("unknown option \"{key}\" in {path} (did you mean \"{hint}\"?)")
+      }
+      return err("unknown option \"{key}\" in {path}")
+    }
+  }
+  k = 0
+  while (k < len(apps)) {
+    prefix = string.join(trail.slice(0, k), ".")
+    for (f in apps[k].flags) {
+      if (ms[k].vals.has(f.name)) {
+        continue
+      }
+      if (f.env != "") {
+        v = os.env(f.env).or("")
+        if (v != "") {
+          vals = if (ismany(f)) { splitlist(v) } else { [v] }
+          try setfrom(f, ms[k], vals, "--{f.name} (from ${f.env})")
+          continue
+        }
+      }
+      key = if (prefix == "") { f.name } else { "{prefix}.{f.name}" }
+      match (conf[key]) {
+        none => {}
+        vals => try setfrom(f, ms[k], vals, "--{f.name} (from {path})")
+      }
+    }
+    k += 1
+  }
+}
+
+fn splitlist(v: str) -> [str] {
+  out: [str] = []
+  for (part in string.split(v, ",")) {
+    t = string.trim(part)
+    if (t != "") {
+      out.push(t)
+    }
+  }
+  out
+}
+
+fn setfrom(f: Flag, m: Matches, vals: [str], spelled: str) -> void! {
+  if (len(vals) == 0) {
+    return
+  }
+  if (istoggle(f)) {
+    m.vals[f.name] = [try parsebool(vals[0], spelled)]
+    return
+  }
+  if (!ismany(f) && len(vals) > 1) {
+    return err("{spelled} takes one value, not a list")
+  }
+  copy: [str] = []
+  for (v in vals) {
+    try checkval(f, v, spelled)
+    copy.push(v)
+  }
+  m.vals[f.name] = copy
+}
+
+fn configkeys(a: App, prefix: str, out: {str: bool}) -> void {
+  for (f in a.flags) {
+    out[if (prefix == "") { f.name } else { "{prefix}.{f.name}" }] = true
+  }
+  for (s in a.subs) {
+    configkeys(s, if (prefix == "") { s.name } else { "{prefix}.{s.name}" }, out)
+  }
+}
+
+struct Tok {
+  v: str
+  next: int
+}
+
+fn confail(path: str, line: int, msg: str) -> str {
+  "{path}:{line}: {msg}"
+}
+
+// A "quoted string" starting at s[i] (the quote); escapes \" \\ \n \t.
+fn quoted(s: str, i: int, path: str, line: int) -> Tok! {
+  parts: [str] = []
+  j = i + 1
+  start = j
+  while (j < len(s)) {
+    c = s[j]
+    if (c == 34) {
+      parts.push(s.slice(start, j))
+      return Tok{v: string.join(parts, ""), next: j + 1}
+    }
+    if (c == 92 && j + 1 < len(s)) {
+      parts.push(s.slice(start, j))
+      e = s[j + 1]
+      if (e == 110) {
+        parts.push("\n")
+      } else if (e == 116) {
+        parts.push("\t")
+      } else {
+        parts.push(s.slice(j + 1, j + 2))
+      }
+      j += 2
+      start = j
+      continue
+    }
+    j += 1
+  }
+  err(confail(path, line, "unterminated string"))
+}
+
+fn skipspaces(s: str, i: int) -> int {
+  j = i
+  while (j < len(s) && (s[j] == 32 || s[j] == 9)) {
+    j += 1
+  }
+  j
+}
+
+// The value after "name =": a string, a list of strings, or a bare word.
+fn confvalue(raw: str, path: str, line: int) -> [str]! {
+  if (raw == "") {
+    return err(confail(path, line, "missing value"))
+  }
+  if (raw[0] == 34) {
+    t = try quoted(raw, 0, path, line)
+    if (skipspaces(raw, t.next) != len(raw)) {
+      return err(confail(path, line, "unexpected text after the string"))
+    }
+    return [t.v]
+  }
+  if (raw[0] == 91) {
+    out: [str] = []
+    i = skipspaces(raw, 1)
+    if (i < len(raw) && raw[i] == 93) {
+      return out
+    }
+    while (i < len(raw)) {
+      if (raw[i] != 34) {
+        return err(confail(path, line, "list items are \"quoted strings\""))
+      }
+      t = try quoted(raw, i, path, line)
+      out.push(t.v)
+      i = skipspaces(raw, t.next)
+      if (i < len(raw) && raw[i] == 44) {
+        i = skipspaces(raw, i + 1)
+        continue
+      }
+      if (i < len(raw) && raw[i] == 93 && skipspaces(raw, i + 1) == len(raw)) {
+        return out
+      }
+      return err(confail(path, line, "expected , or ] in the list"))
+    }
+    return err(confail(path, line, "unterminated list"))
+  }
+  [raw]
+}
+
+// The line without its # comment (a # inside a string is kept).
+fn nocomment(line: str) -> str {
+  instr = false
+  i = 0
+  while (i < len(line)) {
+    c = line[i]
+    if (instr && c == 92) {
+      i += 2
+      continue
+    }
+    if (c == 34) {
+      instr = !instr
+    } else if (c == 35 && !instr) {
+      return line.slice(0, i)
+    }
+    i += 1
+  }
+  line
+}
+
+fn loadconfig(path: str) -> {str: [str]}! {
+  conf: {str: [str]} = {}
+  if (path == "" || !fs.exists(path)) {
+    return conf
+  }
+  text = try fs.read(path)
+  section = ""
+  n = 0
+  for (raw in string.lines(text)) {
+    n += 1
+    l = string.trim(nocomment(raw))
+    if (l == "") {
+      continue
+    }
+    if (l[0] == 91) {
+      if (!string.suffix(l, "]")) {
+        return err(confail(path, n, "expected ] at the end of the section name"))
+      }
+      section = string.trim(l.slice(1, len(l) - 1))
+      continue
+    }
+    match (string.find(l, "=")) {
+      none => return err(confail(path, n, "expected name = value"))
+      eq => {
+        name = string.trim(l.slice(0, eq))
+        key = if (section == "") { name } else { "{section}.{name}" }
+        conf[key] = try confvalue(string.trim(l.slice(eq + 1, len(l))), path, n)
+      }
+    }
+  }
+  conf
+}
+
+// ---------------------------------------------------------------- shell completion
+
+fn completion(root: App, shell: str) -> str! {
+  match (shell) {
+    "bash" => bashscript(root)
+    "zsh" => "autoload -U +X bashcompinit && bashcompinit\n" + bashscript(root)
+    "fish" => fishscript(root)
+    _ => err("unknown shell \"{shell}\" for --completion (bash, zsh or fish)")
+  }
+}
+
+// Everything that can follow the command at path: its subcommands, its
+// flags and the flags of its parents.
+fn compwords(a: App, isroot: bool) -> [str] {
+  out: [str] = []
+  for (s in a.subs) {
+    out.push(s.name)
+  }
+  for (f in a.flags) {
+    out.push("--{f.name}")
+    if (f.short != "") {
+      out.push("-{f.short}")
+    }
+  }
+  for (fl in a.up) {
+    for (f in fl) {
+      out.push("--{f.name}")
+      if (f.short != "") {
+        out.push("-{f.short}")
+      }
+    }
+  }
+  out.push("--help")
+  if (isroot) {
+    if (a.versionstr() != "") {
+      out.push("--version")
+    }
+    out.push("--completion")
+  }
+  out
+}
+
+struct Node {
+  path: str
+  app: App
+}
+
+fn collectnodes(a: App, path: str, out: [Node]) -> void {
+  out.push(Node{path: path, app: a})
+  for (s in a.subs) {
+    collectnodes(s, "{path} {s.name}", out)
+  }
+}
+
+fn shellname(name: str) -> str {
+  parts: [str] = []
+  for (c in string.chars(name)) {
+    b = c[0]
+    if ((b >= 97 && b <= 122) || (b >= 65 && b <= 90) || (b >= 48 && b <= 57) || b == 95) {
+      parts.push(c)
+    } else {
+      parts.push("_")
+    }
+  }
+  string.join(parts, "")
+}
+
+fn bashscript(root: App) -> str {
+  nodes: [Node] = []
+  collectnodes(root, root.name, nodes)
+  fname = "_{shellname(root.name)}_complete"
+  out: [str] = []
+  out.push("# bash completion for {root.name}; generated by '{root.name} --completion bash'")
+  out.push("{fname}() \{")
+  out.push("    local cur path w i")
+  out.push("    cur=\"$\{COMP_WORDS[COMP_CWORD]\}\"")
+  out.push("    path=\"{root.name}\"")
+  if (len(nodes) > 1) {
+    pats: [str] = []
+    for (nd in nodes.slice(1, len(nodes))) {
+      pats.push("\"{nd.path}\"")
+    }
+    out.push("    for ((i = 1; i < COMP_CWORD; i++)); do")
+    out.push("        w=\"$\{COMP_WORDS[i]\}\"")
+    out.push("        case \"$path $w\" in")
+    out.push("            {string.join(pats, "|")}) path=\"$path $w\" ;;")
+    out.push("        esac")
+    out.push("    done")
+  }
+  out.push("    case \"$path\" in")
+  for (i, nd in nodes) {
+    out.push("        \"{nd.path}\") COMPREPLY=($(compgen -W \"{string.join(compwords(nd.app, i == 0), " ")}\" -- \"$cur\")) ;;")
+  }
+  out.push("    esac")
+  out.push("\}")
+  out.push("complete -o default -F {fname} {root.name}")
+  string.join(out, "\n") + "\n"
+}
+
+fn fishquote(s: str) -> str {
+  "'" + string.replace(string.replace(s, "\\", "\\\\"), "'", "\\'") + "'"
+}
+
+fn fishflags(name: str, cond: str, fl: [Flag], out: [str]) {
+  for (f in fl) {
+    line = "complete -c {name}{cond} -l {f.name}"
+    if (f.short != "") {
+      line = "{line} -s {f.short}"
+    }
+    if (!istoggle(f)) {
+      line = "{line} -r"
+    }
+    if (f.help != "") {
+      line = "{line} -d {fishquote(f.help)}"
+    }
+    out.push(line)
+  }
+}
+
+fn fishscript(root: App) -> str {
+  nodes: [Node] = []
+  collectnodes(root, root.name, nodes)
+  out: [str] = []
+  out.push("# fish completion for {root.name}; generated by '{root.name} --completion fish'")
+  for (nd in nodes) {
+    a = nd.app
+    cond = ""
+    if (nd.path != root.name) {
+      cond = " -n {fishquote("__fish_seen_subcommand_from {a.name}")}"
+    }
+    if (len(a.subs) > 0) {
+      names: [str] = []
+      for (s in a.subs) {
+        names.push(s.name)
+      }
+      seen = if (nd.path == root.name) { "__fish_use_subcommand" } else {
+        "__fish_seen_subcommand_from {a.name}; and not __fish_seen_subcommand_from {string.join(names, " ")}"
+      }
+      for (s in a.subs) {
+        line = "complete -c {root.name} -f -n {fishquote(seen)} -a {s.name}"
+        if (s.about != "") {
+          line = "{line} -d {fishquote(s.about)}"
+        }
+        out.push(line)
+      }
+    }
+    fishflags(root.name, cond, a.flags, out)
+  }
+  out.push("complete -c {root.name} -l help -s h -d 'Show this help'")
+  string.join(out, "\n") + "\n"
 }

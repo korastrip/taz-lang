@@ -1,0 +1,81 @@
+@imp "tz/io"
+@imp "tz/cli"
+@imp "tz/fs"
+@imp "tz/os"
+@imp "tz/string"
+
+fn mkapp(config: str) -> cli.App {
+  app = cli.app("demo", "Env and config")
+  app.str("token", "t", "", "API token")
+  app.env("token", "DEMO_TOKEN")
+  app.int("retries", "r", 3, "Retries")
+  app.env("retries", "DEMO_RETRIES")
+  app.bool("verbose", "v", "Verbose")
+  app.list("tag", "", "Tags")
+  app.env("tag", "DEMO_TAGS")
+  app.configfile(config)
+  deploy = app.sub("deploy", "Deploy it")
+  deploy.str("region", "", "eu", "Region")
+  deploy.bool("dry", "n", "Dry run")
+  app.sub("status", "Show status")
+  app
+}
+
+fn show(config: str, args: [str]) {
+  match (mkapp(config).parse(args)) {
+    ok(m) => {
+      line = "token={m.str("token")} retries={m.int("retries")} verbose={m.bool("verbose")} tags={string.join(m.list("tag"), ",")}"
+      if (m.cmd() == "deploy") {
+        line = "{line} region={m.sub().str("region")} dry={m.sub().bool("dry")}"
+      }
+      io.print(line)
+    }
+    err(e) => io.print("error: {e}")
+  }
+}
+
+fn main() -> void! {
+  try os.unsetenv("DEMO_TOKEN")
+  try os.unsetenv("DEMO_RETRIES")
+  try os.unsetenv("DEMO_TAGS")
+  dir = "std_cli_env_tmp"
+  if (!fs.exists(dir)) {
+    try fs.mkdir(dir)
+  }
+  good = "{dir}/good.toml"
+  try fs.write(good, "# demo\ntoken = \"from-file\"  # comment\nverbose = true\ntag = [\"x\", \"y#z\"]\n\n[deploy]\nregion = \"us\"\n")
+  io.print("-- defaults")
+  show("", ["status"])
+  io.print("-- environment")
+  try os.setenv("DEMO_TOKEN", "abc")
+  try os.setenv("DEMO_RETRIES", "5")
+  try os.setenv("DEMO_TAGS", "a, b,,c")
+  show("", ["status"])
+  show("", ["-t", "cli", "--retries", "9", "status"])
+  try os.setenv("DEMO_RETRIES", "x")
+  show("", ["status"])
+  try os.unsetenv("DEMO_TOKEN")
+  try os.unsetenv("DEMO_RETRIES")
+  try os.unsetenv("DEMO_TAGS")
+  io.print("-- config file")
+  show(good, ["deploy"])
+  try os.setenv("DEMO_TOKEN", "env")
+  show(good, ["deploy", "--region", "fr", "-n"])
+  try os.unsetenv("DEMO_TOKEN")
+  show("{dir}/missing.toml", ["status"])
+  bad = "{dir}/bad.toml"
+  for (text in ["tokn = \"x\"\n", "retries = \"x\"\n", "token = \"x\n", "token\n", "[deploy\n", "tag = [\"a\" \"b\"]\n", "token = [\"a\", \"b\"]\n"]) {
+    try fs.write(bad, text)
+    show(bad, ["status"])
+  }
+  io.print("-- completion")
+  for (shell in ["bash", "fish", "tcsh"]) {
+    match (mkapp("").parse(["--completion", shell])) {
+      ok(m) => io.write(m.help)
+      err(e) => io.print("error: {e}")
+    }
+  }
+  try fs.remove(good)
+  try fs.remove(bad)
+  try fs.remove(dir)
+}
