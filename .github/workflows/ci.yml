@@ -30,7 +30,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y tcc libtcc-dev valgrind clang sqlite3 libsqlite3-dev
+          sudo apt-get install -y tcc libtcc-dev valgrind clang sqlite3 libsqlite3-dev libcurl4-openssl-dev
 
       - name: Build
         run: make CC=$CC

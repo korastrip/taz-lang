@@ -35,6 +35,7 @@ test: $(BUILD)/taz
 	scripts/run_tests.sh $(BUILD)/taz
 	tests/bind/run.sh $(BUILD)/taz
 	tests/lsp/run.sh $(BUILD)/taz
+	tests/http/run.sh $(BUILD)/taz
 
 quality: $(BUILD)/taz
 	@test -x scripts/quality.sh || { echo "scripts/quality.sh missing (tests owner)"; exit 1; }

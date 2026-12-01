@@ -1,0 +1,17 @@
+get: 200 ok=true body={"body": "", "content_type": null, "method": "GET", "path": "/echo", "x_test": null}
+post: 200 ok=true body={"body": "hello=1", "content_type": "application/x-www-form-urlencoded", "method": "POST", "path": "/echo", "x_test": null}
+put: 200 ok=true body={"body": "{\"a\":1}", "content_type": "application/json", "method": "PUT", "path": "/echo", "x_test": null}
+delete: 200 ok=true body={"body": "", "content_type": null, "method": "DELETE", "path": "/item/7", "x_test": null}
+custom: 200 ok=true body={"body": "patched", "content_type": "application/x-www-form-urlencoded", "method": "PATCH", "path": "/echo", "x_test": "yes"}
+404: 404 ok=false body={"status": 404}
+redirect: 200 ok=true body={"body": "", "content_type": null, "method": "GET", "path": "/echo?from=redirect", "x_test": null}
+content-type: application/json
+x-multi: a, b
+missing: none
+json name: taz stars: 42
+getjson 500: GET http://127.0.0.1:PORT/status/500: HTTP 500
+postjson: 200 ok=true body={"body": "{\"k\":\"v\"}", "content_type": "application/json", "method": "POST", "path": "/echo", "x_test": null}
+timeout: error GET http://127.0.0.1:PORT/slow: Timeout was reached
+refused: error GET http://127.0.0.1:1/: Couldn't connect to server
+bad url: error GET nope://x: Unsupported protocol
+head: 200 ok=true body=

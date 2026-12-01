@@ -53,6 +53,39 @@ Colors are written only when the stream is a terminal (and `TERM` is not
 (`0` turns them off). On Windows the console's ANSI mode is enabled on first
 use. A colored string nested in another keeps the outer color after it.
 
+## tz/http
+
+HTTP and HTTPS requests through libcurl (`-lcurl` is added by `taz` when the
+module is imported; on macOS and most Linux systems libcurl is already there,
+`apt install libcurl4-openssl-dev` provides the headers). Redirects are
+followed and compressed bodies decoded. Every HTTP status, 404 or 500
+included, is a `Response`; only a request that could not be made is an error
+(`GET <url>: Couldn't connect to server (detail)`, `Timeout was reached`...).
+
+```
+r = try http.get("https://api.github.com/users/korastrip")
+if (r.ok()) {
+  user = try r.json()
+}
+j = try http.getjson("https://example.com/data.json")    // error unless 2xx
+r = try http.new("PATCH", url).header("Authorization: Bearer {token}").withbody(text).timeout(5000).send()
+```
+
+| Function | Description |
+|---|---|
+| `get(url) -> Response!`, `delete(url)` | |
+| `post(url, body, contenttype) -> Response!`, `put(...)` | |
+| `getjson(url) -> json.Json!` | GET with `Accept: application/json`, error unless 2xx, parse the body |
+| `postjson(url, value: json.Json) -> Response!` | POST a JSON value |
+| `new(method, url) -> Request` | a request to build on (30 s timeout) |
+| `req.header("Name: value")`, `req.withbody(s)`, `req.timeout(ms)` | return a new `Request` (`timeout(0)` waits as long as needed) |
+| `req.send() -> Response!` | |
+
+`pub struct Response { status: int, headers: {str: str}, body: str }` with
+`r.ok()` (2xx), `r.header(name) -> str?` (case-insensitive, repeated headers
+joined with `, `), `r.json() -> json.Json!` and `r.check(method, url) -> void!`
+(`err("GET <url>: HTTP 404")` unless 2xx).
+
 ## tz/fs
 
 | Function | Description |

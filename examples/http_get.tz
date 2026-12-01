@@ -1,0 +1,40 @@
+#!/usr/bin/env taz
+// A small API client: prints a GitHub user's profile.
+//   taz run examples/http_get.tz korastrip
+@imp "tz/cli"
+@imp "tz/color"
+@imp "tz/http"
+@imp "tz/io"
+@imp "tz/json"
+
+fn field(j: json.Json, key: str) -> str {
+  match (j.get(key)) {
+    none => "-"
+    v => {
+      match (v.asstr()) {
+        none => json.dump(v)
+        s => s
+      }
+    }
+  }
+}
+
+fn main() -> void! {
+  app = cli.app("ghuser", "Show a GitHub user's profile")
+  app.arg("login", "GitHub login")
+  app.int("timeout", "t", 10000, "Timeout in milliseconds")
+  m = app.run()
+  login = m.pos("login")
+  url = "https://api.github.com/users/{login}"
+  r = try http.new("GET", url).header("Accept: application/vnd.github+json").timeout(m.int("timeout")).send()
+  if (r.status == 404) {
+    m.fail("no GitHub user named {login}")
+  }
+  try r.check("GET", url)
+  u = try r.json()
+  io.print(color.bold(field(u, "login")) + "  " + color.gray(field(u, "html_url")))
+  io.print("name:      {field(u, "name")}")
+  io.print("repos:     {field(u, "public_repos")}")
+  io.print("followers: {field(u, "followers")}")
+  io.print("since:     {field(u, "created_at")}")
+}

@@ -1,0 +1,127 @@
+// tz/http: HTTP and HTTPS requests (libcurl). Redirects are followed and
+// compressed responses decoded. Any HTTP status is a Response; only a
+// request that could not be made (bad URL, DNS, connection, TLS, timeout)
+// is an error.
+//
+//   r = try http.get("https://api.github.com/users/korastrip")
+//   if (r.ok()) {
+//     user = try r.json()
+//   }
+@imp "tz/json"
+@imp "tz/string"
+
+extern type Reply
+extern fn perform(method: str, url: str, headers: [str], body: str, timeoutms: int) -> Reply
+extern fn replyok(r: Reply) -> bool
+extern fn replyerr(r: Reply) -> str
+extern fn replystatus(r: Reply) -> int
+extern fn replybody(r: Reply) -> str
+extern fn replyheaders(r: Reply) -> [str]
+
+pub struct Response {
+  status: int
+  headers: {str: str}
+  body: str
+}
+
+// A request with every option. headers are "Name: value" lines;
+// timeoutms <= 0 waits as long as needed.
+pub struct Request {
+  method: str
+  url: str
+  headers: [str]
+  body: str
+  timeoutms: int
+}
+
+// A GET request to build on: http.new("GET", url).header("Accept: text/plain")
+pub fn new(method: str, url: str) -> Request {
+  h: [str] = []
+  Request{method: string.upper(method), url: url, headers: h, body: "", timeoutms: 30000}
+}
+
+pub fn Request.header(self, line: str) -> Request {
+  hs = self.headers.slice(0, len(self.headers))
+  hs.push(line)
+  Request{method: self.method, url: self.url, headers: hs, body: self.body, timeoutms: self.timeoutms}
+}
+
+pub fn Request.withbody(self, body: str) -> Request {
+  Request{method: self.method, url: self.url, headers: self.headers, body: body, timeoutms: self.timeoutms}
+}
+
+pub fn Request.timeout(self, ms: int) -> Request {
+  Request{method: self.method, url: self.url, headers: self.headers, body: self.body, timeoutms: ms}
+}
+
+pub fn Request.send(self) -> Response! {
+  r = perform(self.method, self.url, self.headers, self.body, self.timeoutms)
+  if (!replyok(r)) {
+    return err(replyerr(r))
+  }
+  hs: {str: str} = {}
+  for (line in replyheaders(r)) {
+    match (string.find(line, ":")) {
+      none => {}
+      i => {
+        name = string.lower(string.trim(line.slice(0, i)))
+        value = string.trim(line.slice(i + 1, len(line)))
+        match (hs[name]) {
+          none => hs[name] = value
+          old => hs[name] = "{old}, {value}"
+        }
+      }
+    }
+  }
+  Response{status: replystatus(r), headers: hs, body: replybody(r)}
+}
+
+pub fn get(url: str) -> Response! {
+  new("GET", url).send()
+}
+
+pub fn post(url: str, body: str, contenttype: str) -> Response! {
+  new("POST", url).header("Content-Type: {contenttype}").withbody(body).send()
+}
+
+pub fn put(url: str, body: str, contenttype: str) -> Response! {
+  new("PUT", url).header("Content-Type: {contenttype}").withbody(body).send()
+}
+
+pub fn delete(url: str) -> Response! {
+  new("DELETE", url).send()
+}
+
+// GET and parse the body as JSON; a status outside 2xx is an error.
+pub fn getjson(url: str) -> json.Json! {
+  r = try new("GET", url).header("Accept: application/json").send()
+  try r.check("GET", url)
+  json.parse(r.body)
+}
+
+// POST a JSON value; returns the response (check r.ok()).
+pub fn postjson(url: str, value: json.Json) -> Response! {
+  req = new("POST", url).header("Content-Type: application/json").header("Accept: application/json")
+  req.withbody(json.dump(value)).send()
+}
+
+// true for a 2xx status.
+pub fn Response.ok(self) -> bool {
+  self.status >= 200 && self.status < 300
+}
+
+// Header value by name, case-insensitive; repeated headers are joined with ", ".
+pub fn Response.header(self, name: str) -> str? {
+  self.headers[string.lower(name)]
+}
+
+pub fn Response.json(self) -> json.Json! {
+  json.parse(self.body)
+}
+
+// err("GET <url>: HTTP 404") unless the status is 2xx.
+pub fn Response.check(self, method: str, url: str) -> void! {
+  if (!self.ok()) {
+    return err("{method} {url}: HTTP {self.status}")
+  }
+}

@@ -310,6 +310,7 @@ for src in "$ROOT"/tests/run/*.tz; do
     fi
     LINK=$LIBS
     if grep -q 'sqlite3\.h' "$W/a"/*.c "$W/a"/*.h 2>/dev/null; then LINK="$LINK -lsqlite3"; fi
+    if grep -q 'curl/curl\.h' "$W/a"/*.c 2>/dev/null; then LINK="$LINK -lcurl"; fi
 
     # 3. strict compilation with every compiler
     if [ -n "$SRCS" ]; then

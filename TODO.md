@@ -67,9 +67,9 @@ Positionnement (2026-12-02) : Taz est fait d'abord pour écrire des CLI (petits 
 
 ## Réseau (`tz/http`) : client seulement
 Un CLI appelle des API ; il ne sert pas de pages. Le client est dans le périmètre, le serveur non.
-- [ ] Client `tz/http` : `http.get(url) -> Response!`, `http.post(url, body)`, `http.request(...)` (méthode, en-têtes, timeout), `Response { status, headers, body }`, erreurs en `T!` ; côté C sur libcurl, emballé comme `tz/sqlite` (pas de pointeurs côté Taz) ; `-lcurl` ajouté par le driver quand `tz/http` est importé
-- [ ] Helpers JSON : `http.getjson(url) -> json.Json!`, corps JSON pour `post`
-- [ ] Tests contre un serveur local lancé par le test (ou `python3 -m http.server`), exemple `examples/http_get.tz`, doc dans `docs/stdlib.md`
+- [x] Client `tz/http` : `http.get(url) -> Response!`, `http.post(url, body)`, `http.request(...)` (méthode, en-têtes, timeout), `Response { status, headers, body }`, erreurs en `T!` ; côté C sur libcurl, emballé comme `tz/sqlite` (pas de pointeurs côté Taz) ; `-lcurl` ajouté par le driver quand `tz/http` est importé
+- [x] Helpers JSON : `http.getjson(url) -> json.Json!`, `http.postjson(url, value)`, `r.json()`, `r.check(...)`
+- [x] Tests contre un serveur local (`tests/http/`, dans `make test`), exemple `examples/http_get.tz` (client de l'API GitHub), doc dans `docs/stdlib.md`
 - [ ] Hors périmètre pour l'instant : serveur HTTP (sockets serveur, plusieurs connexions, pas de fonctions en valeur pour un `serve(handler)`) ; à reconsidérer seulement si le langage sort du créneau CLI
 
 ## Lib CLI (`tz/cli`)

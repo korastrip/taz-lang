@@ -1,4 +1,4 @@
 unknown_module.tz:1:1: error: unknown standard module 'tz/nope'
     @imp "tz/nope"
     ^~~~~~~~~~~~~~
-hint: the standard modules are io, fs, string, math, os, time, json, sqlite, chaos, color, cli
+hint: the standard modules are io, fs, string, math, os, time, json, sqlite, chaos, color, cli, http

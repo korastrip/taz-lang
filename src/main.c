@@ -27,6 +27,7 @@ bool runtime_has_file(const char *name) {
 typedef struct {
     Vec files;    /* OutFile*: generated + runtime */
     bool sqlite;
+    bool curl;
 } Emitted;
 
 static bool compile_to_c(const char *path, Emitted *em) {
@@ -62,6 +63,9 @@ static bool compile_to_c(const char *path, Emitted *em) {
         Module *m = (Module *)prog.modules.items[i];
         if (m->is_std && str_eq(m->name, "sqlite")) {
             em->sqlite = true;
+        }
+        if (m->is_std && str_eq(m->name, "http")) {
+            em->curl = true;
         }
     }
     return true;
@@ -158,7 +162,7 @@ static bool cc_build(const char *cc, const char *dir, Emitted *em, const char *e
         }
         vec_push(&argv, xfmt("-Fe:%s", exe));
         vec_push(&argv, xfmt("-Fo:%s/", dir));
-        if (prog.links.len || prog.libdirs.len || em->sqlite) {
+        if (prog.links.len || prog.libdirs.len || em->sqlite || em->curl) {
             vec_push(&argv, "-link");
             for (i = 0; i < prog.libdirs.len; i++) {
                 vec_push(&argv, xfmt("-LIBPATH:%s", (char *)prog.libdirs.items[i]));
@@ -168,6 +172,9 @@ static bool cc_build(const char *cc, const char *dir, Emitted *em, const char *e
             }
             if (em->sqlite) {
                 vec_push(&argv, "sqlite3.lib");
+            }
+            if (em->curl) {
+                vec_push(&argv, "libcurl.lib");
             }
         }
     } else {
@@ -234,6 +241,9 @@ static bool cc_build(const char *cc, const char *dir, Emitted *em, const char *e
         }
         if (em->sqlite) {
             vec_push(&argv, "-lsqlite3");
+        }
+        if (em->curl) {
+            vec_push(&argv, "-lcurl");
         }
         vec_push(&argv, "-lm");
     }

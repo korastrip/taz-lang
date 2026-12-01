@@ -1,0 +1,42 @@
+@imp "tz/io"
+@imp "tz/os"
+@imp "tz/http"
+@imp "tz/json"
+
+fn show(label: str, r: http.Response!) {
+  match (r) {
+    ok(resp) => io.print("{label}: {resp.status} ok={resp.ok()} body={resp.body}")
+    err(e) => io.print("{label}: error {e}")
+  }
+}
+
+fn main() -> void! {
+  base = "http://127.0.0.1:{os.args()[0]}"
+  show("get", http.get("{base}/echo"))
+  show("post", http.post("{base}/echo", "hello=1", "application/x-www-form-urlencoded"))
+  show("put", http.put("{base}/echo", "\{\"a\":1\}", "application/json"))
+  show("delete", http.delete("{base}/item/7"))
+  show("custom", http.new("patch", "{base}/echo").header("X-Test: yes").withbody("patched").send())
+  show("404", http.get("{base}/status/404"))
+  show("redirect", http.get("{base}/redirect"))
+
+  r = try http.get("{base}/echo")
+  io.print("content-type: {r.header("CONTENT-TYPE").or("?")}")
+  io.print("x-multi: {r.header("x-multi").or("?")}")
+  io.print("missing: {r.header("x-nope").or("none")}")
+
+  j = try http.getjson("{base}/json")
+  io.print("json name: {j.get("name").unwrap().asstr().or("?")} stars: {j.get("stars").unwrap().asint().or(0)}")
+  match (http.getjson("{base}/status/500")) {
+    ok(v) => io.print("unexpected")
+    err(e) => io.print("getjson 500: {e}")
+  }
+  o = json.object()
+  o.set("k", json.Json.str("v"))
+  show("postjson", http.postjson("{base}/echo", o))
+
+  show("timeout", http.new("GET", "{base}/slow").timeout(300).send())
+  show("refused", http.get("http://127.0.0.1:1/"))
+  show("bad url", http.get("nope://x"))
+  show("head", http.new("HEAD", "{base}/echo").send())
+}
