@@ -3383,6 +3383,7 @@ static void check_fn_body(FnInst *fi) {
             err_at(tail, NULL, "'%s' must return %s, found %s", d->name, tn(fi->ret), tn(tail->type));
         }
     }
+    (void)bt;
     fn->type = fi->ret;
     fi->state = 3;
 }

@@ -186,3 +186,5 @@ xoshiro256** seeded from OS entropy on first use; `seed(n)` makes runs reproduci
 
 `fail` and `delay` compile to nothing with `-DTZ_CHAOS=0` (`taz build` without
 `--chaos`, DESIGN 4.6): `fail` then always succeeds.
+
+- `tz/cli`: command-line parsing (flags, positionals, subcommands, help) — see [cli.md](cli.md)

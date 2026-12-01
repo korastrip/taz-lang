@@ -1,0 +1,5 @@
+@imp "tz/io"
+
+fn main() {
+  io.print("hello")
+}

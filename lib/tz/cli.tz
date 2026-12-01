@@ -147,7 +147,7 @@ pub fn App.sub(self, name: str, about: str) -> App {
 }
 
 fn checkname(name: str, what: str) {
-  if (len(name) == 0 || name[0] == 45 || string.in(name, "=") || string.in(name, " ")) {
+  if (len(name) == 0 || name[0] == 45 || index(name, 61) >= 0 || index(name, 32) >= 0) {
     panic("cli: invalid {what} name \"{name}\"")
   }
 }
@@ -404,7 +404,8 @@ fn takeflag(apps: [App], ms: [Matches], args: [str], i: int, a: str) -> int! {
           if (hasval) {
             return err("flag {spelled} does not take a value")
           }
-          ms[k].vals[f.name] = ["false"]
+          mk = ms[k]
+          mk.vals[f.name] = ["false"]
           return i
         }
       }
@@ -421,8 +422,8 @@ fn takeflag(apps: [App], ms: [Matches], args: [str], i: int, a: str) -> int! {
   if (apps[0].versionstr() != "") {
     names.push("version")
   }
-  for (l in apps) {
-    for (f in l.flags) {
+  for (ap in apps) {
+    for (f in ap.flags) {
       names.push(f.name)
     }
   }
@@ -490,7 +491,9 @@ fn setflag(f: Flag, m: Matches, args: [str], i: int, spelled: str, hasval: bool,
   try checkval(f, v, spelled)
   if (ismany(f)) {
     match (m.vals[f.name]) {
-      none => m.vals[f.name] = [v]
+      none => {
+        m.vals[f.name] = [v]
+      }
       l => l.push(v)
     }
   } else {
@@ -500,30 +503,37 @@ fn setflag(f: Flag, m: Matches, args: [str], i: int, spelled: str, hasval: bool,
 }
 
 fn parsebool(v: str, spelled: str) -> str! {
-  match (string.lower(v)) {
-    "true" => "true"
-    "1" => "true"
-    "false" => "false"
-    "0" => "false"
-    _ => err("invalid value \"{v}\" for {spelled}: expected true or false")
+  low = string.lower(v)
+  if (low == "true" || low == "1") {
+    return "true"
+  }
+  if (low == "false" || low == "0") {
+    return "false"
+  }
+  err("invalid value \"{v}\" for {spelled}: expected true or false")
+}
+
+fn isint(v: str) -> bool {
+  match (string.parseint(v)) {
+    ok(_) => true
+    err(_) => false
+  }
+}
+
+fn isfloat(v: str) -> bool {
+  match (string.parsefloat(v)) {
+    ok(_) => true
+    err(_) => false
   }
 }
 
 fn checkval(f: Flag, v: str, spelled: str) -> void! {
-  match (f.kind) {
-    .whole => {
-      match (string.parseint(v)) {
-        ok(_) => {}
-        err(_) => return err("invalid value \"{v}\" for {spelled}: expected an integer")
-      }
-    }
-    .real => {
-      match (string.parsefloat(v)) {
-        ok(_) => {}
-        err(_) => return err("invalid value \"{v}\" for {spelled}: expected a number")
-      }
-    }
-    _ => {}
+  k = kindname(f)
+  if (k == "int" && !isint(v)) {
+    return err("invalid value \"{v}\" for {spelled}: expected an integer")
+  }
+  if (k == "float" && !isfloat(v)) {
+    return err("invalid value \"{v}\" for {spelled}: expected a number")
   }
 }
 
@@ -559,12 +569,12 @@ fn assign(leaf: App, m: Matches, pos: [str]) -> void! {
 // Levenshtein distance on bytes.
 fn distance(a: str, b: str) -> int {
   prev: [int] = []
-  for (j in 0...len(b)) {
+  for (j in 0..<len(b) + 1) {
     prev.push(j)
   }
-  for (i in 1...len(a)) {
+  for (i in 1..<len(a) + 1) {
     cur: [int] = [i]
-    for (j in 1...len(b)) {
+    for (j in 1..<len(b) + 1) {
       cost = if (a[i - 1] == b[j - 1]) { 0 } else { 1 }
       best = prev[j - 1] + cost
       if (prev[j] + 1 < best) {
@@ -679,8 +689,8 @@ pub fn App.help(self) -> str {
   }
   secs.push(o)
   g = Section{title: "Global options:", left: [], right: []}
-  for (l in self.up) {
-    for (f in l) {
+  for (fl in self.up) {
+    for (f in fl) {
       g.left.push(optleft(f))
       g.right.push(optright(f))
     }
@@ -690,8 +700,8 @@ pub fn App.help(self) -> str {
   }
   w = 0
   for (s in secs) {
-    for (l in s.left) {
-      n = string.count(l)
+    for (left in s.left) {
+      n = string.count(left)
       if (n > w) {
         w = n
       }
@@ -721,16 +731,6 @@ pub fn App.help(self) -> str {
 
 // ---------------------------------------------------------------- results
 
-fn Matches.flag(self, name: str, what: str) -> Flag {
-  for (f in self.app.flags) {
-    if (f.name == name) {
-      return f
-    }
-  }
-  panic("cli: {self.app.path} has no flag named {name} (reading it with {what})")
-  self.app.flags[0]
-}
-
 fn Matches.last(self, f: Flag) -> str {
   match (self.vals[f.name]) {
     none => f.def
@@ -738,25 +738,36 @@ fn Matches.last(self, f: Flag) -> str {
   }
 }
 
-fn Matches.kindpanic(self, f: Flag, what: str) {
-  panic("cli: --{f.name} of {self.app.path} cannot be read with {what}")
+fn kindname(f: Flag) -> str {
+  match (f.kind) {
+    .text => "str"
+    .whole => "int"
+    .real => "float"
+    .toggle => "bool"
+    .many => "list"
+  }
+}
+
+// The flag called name, checked to be of kind what.
+fn Matches.flag(self, name: str, what: str) -> Flag {
+  for (f in self.app.flags) {
+    if (f.name == name) {
+      if (kindname(f) != what) {
+        panic("cli: --{name} of {self.app.path} is a {kindname(f)} flag, not {what}")
+      }
+      return f
+    }
+  }
+  panic("cli: {self.app.path} has no {what} flag named {name}")
+  self.app.flags[0]
 }
 
 pub fn Matches.str(self, name: str) -> str {
-  f = self.flag(name, "str")
-  match (f.kind) {
-    .text => {}
-    _ => self.kindpanic(f, "str")
-  }
-  self.last(f)
+  self.last(self.flag(name, "str"))
 }
 
 pub fn Matches.int(self, name: str) -> int {
   f = self.flag(name, "int")
-  match (f.kind) {
-    .whole => {}
-    _ => self.kindpanic(f, "int")
-  }
   match (string.parseint(self.last(f))) {
     ok(v) => v
     err(_) => 0
@@ -765,10 +776,6 @@ pub fn Matches.int(self, name: str) -> int {
 
 pub fn Matches.float(self, name: str) -> float {
   f = self.flag(name, "float")
-  match (f.kind) {
-    .real => {}
-    _ => self.kindpanic(f, "float")
-  }
   match (string.parsefloat(self.last(f))) {
     ok(v) => v
     err(_) => 0.0
@@ -776,23 +783,18 @@ pub fn Matches.float(self, name: str) -> float {
 }
 
 pub fn Matches.bool(self, name: str) -> bool {
-  f = self.flag(name, "bool")
-  match (f.kind) {
-    .toggle => {}
-    _ => self.kindpanic(f, "bool")
-  }
-  self.last(f) == "true"
+  self.last(self.flag(name, "bool")) == "true"
 }
 
 // Values of a list flag, or of the rest positional.
 pub fn Matches.list(self, name: str) -> [str] {
-  ok = false
+  known = false
   for (f in self.app.flags) {
     if (f.name == name) {
       if (!ismany(f)) {
-        self.kindpanic(f, "list")
+        panic("cli: --{name} of {self.app.path} is a {kindname(f)} flag, not list")
       }
-      ok = true
+      known = true
     }
   }
   for (a in self.app.args) {
@@ -800,10 +802,10 @@ pub fn Matches.list(self, name: str) -> [str] {
       if (!a.rest) {
         panic("cli: <{name}> of {self.app.path} is not the rest argument, read it with pos")
       }
-      ok = true
+      known = true
     }
   }
-  if (!ok) {
+  if (!known) {
     panic("cli: {self.app.path} has no list flag or rest argument named {name}")
   }
   out: [str] = []
@@ -824,9 +826,13 @@ pub fn Matches.pos(self, name: str) -> str {
       if (a.rest) {
         panic("cli: <{name}> of {self.app.path} is the rest argument, read it with list")
       }
-      return match (self.vals[name]) {
-        none => ""
-        l => l[0]
+      match (self.vals[name]) {
+        none => {
+          return ""
+        }
+        l => {
+          return l[0]
+        }
       }
     }
   }

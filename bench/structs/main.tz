@@ -1,0 +1,82 @@
+@imp "tz/io"
+
+// Structs and methods: 1000 particles bouncing in a 1000x1000 box for 10 000
+// steps. Every step builds new Vec2/Particle values through small methods and
+// stores them back into a list.
+
+struct Vec2 {
+  x: int
+  y: int
+}
+
+struct Particle {
+  pos: Vec2
+  vel: Vec2
+}
+
+fn Vec2.add(self, o: Vec2) -> Vec2 {
+  Vec2{x: self.x + o.x, y: self.y + o.y}
+}
+
+fn Vec2.dot(self, o: Vec2) -> int {
+  self.x * o.x + self.y * o.y
+}
+
+fn Particle.step(self, w: int, h: int) -> Particle {
+  p = self.pos.add(self.vel)
+  v = self.vel
+  if (p.x < 0) {
+    p.x = -p.x
+    v.x = -v.x
+  }
+  if (p.x >= w) {
+    p.x = 2 * (w - 1) - p.x
+    v.x = -v.x
+  }
+  if (p.y < 0) {
+    p.y = -p.y
+    v.y = -v.y
+  }
+  if (p.y >= h) {
+    p.y = 2 * (h - 1) - p.y
+    v.y = -v.y
+  }
+  Particle{pos: p, vel: v}
+}
+
+fn Particle.energy(self) -> int {
+  self.vel.dot(self.vel)
+}
+
+fn next(x: int) -> int {
+  (x * 1103515245 + 12345) % 2147483648
+}
+
+fn main() {
+  ps: [Particle] = []
+  x = 1
+  for (i in 0..<1000) {
+    x = next(x)
+    px = x % 1000
+    x = next(x)
+    py = x % 1000
+    x = next(x)
+    vx = x % 11 - 5
+    x = next(x)
+    vy = x % 11 - 5
+    ps.push(Particle{pos: Vec2{x: px, y: py}, vel: Vec2{x: vx, y: vy}})
+  }
+  n = len(ps)
+  check = 0
+  for (step in 0..<10000) {
+    for (i in 0..<n) {
+      ps[i] = ps[i].step(1000, 1000)
+    }
+    if (step % 1000 == 0) {
+      for (p in ps) {
+        check = (check * 31 + p.pos.x * 1000 + p.pos.y + p.energy()) % 1000000007
+      }
+    }
+  }
+  io.print("{check}")
+}
