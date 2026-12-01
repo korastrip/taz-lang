@@ -108,6 +108,28 @@ matches_filter() {
     return 1
 }
 
+# NAME.requires lists C headers a test needs (one per line, e.g. sqlite3.h).
+# Prints the first one the C compiler cannot find; the test is then skipped.
+missing_requirement() {
+    [ -f "$1" ] || return 0
+    _cc=${TAZ_CC:-}
+    if [ -z "$_cc" ]; then
+        for _c in tcc cc gcc clang; do
+            if command -v "$_c" >/dev/null 2>&1; then _cc=$_c; break; fi
+        done
+    fi
+    [ -n "$_cc" ] || return 0
+    while IFS= read -r _h || [ -n "$_h" ]; do
+        _h=$(printf '%s' "$_h" | tr -d '\r ')
+        [ -n "$_h" ] || continue
+        printf '#include <%s>\n' "$_h" >"$TMP/req.c"
+        if ! "$_cc" -E "$TMP/req.c" >/dev/null 2>&1; then
+            echo "$_h"
+            return 0
+        fi
+    done <"$1"
+}
+
 pending_reason() {
     # First line "// pending: reason" (after an optional shebang line).
     sed -n '1,2p' "$1" | sed -n 's|^// *pending: *||p' | head -n 1
@@ -152,6 +174,12 @@ run_test() {
     _name="run/$_base"
     matches_filter "$_name" ${FILTERS:+$FILTERS} || return 0
     _pend=$(pending_reason "$_src")
+    _miss=$(missing_requirement "$_dir/$_base.requires")
+    if [ -n "$_miss" ]; then
+        SKIP=$((SKIP + 1))
+        echo "${C_YEL}SKIP${C_OFF} $_name (needs $_miss)"
+        return 0
+    fi
     _det=$TMP/details
     : >"$_det"
     _ok=0

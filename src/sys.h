@@ -5,6 +5,7 @@
 
 #include "util.h"
 
+void sys_init(void); /* Windows: stdout/stderr in binary mode (no "\r\n") */
 bool sys_mkdirs(const char *path);
 bool sys_exists(const char *path);
 bool sys_rename(const char *from, const char *to);

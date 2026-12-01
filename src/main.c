@@ -468,6 +468,7 @@ static int cmd_test(int argc, char **argv) {
 }
 
 int main(int argc, char **argv) {
+    sys_init();
     if (argc < 2) {
         return usage();
     }

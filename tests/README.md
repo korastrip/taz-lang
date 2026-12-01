@@ -25,6 +25,7 @@ The runner `cd`s into `tests/run/` and executes `taz run NAME.tz [args]`.
 | `NAME.args` | command-line arguments, **one per line** (an empty line is an empty argument) |
 | `NAME.stdin` | fed to stdin (otherwise stdin is `/dev/null`) |
 | `NAME.code` | expected exit code (default `0`); `101` for panics, `1` for `main() -> void!` errors |
+| `NAME.requires` | C headers the test needs, one per line (e.g. `sqlite3.h`); the test is skipped when the C compiler cannot find one |
 | `NAME.err` | expected stderr, byte for byte. If absent, stderr is not compared. |
 
 Panic tests use `NAME.code` = `101` and `NAME.err` = `NAME.tz:LINE: panic: MESSAGE`

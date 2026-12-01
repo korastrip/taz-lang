@@ -233,6 +233,20 @@ for src in "$ROOT"/tests/run/*.tz; do
     base=$(basename "$src" .tz)
     matches_filter "run/$base" || continue
     pend=$(sed -n '1,2p' "$src" | sed -n 's|^// *pending: *||p' | head -n 1)
+    # NAME.requires: C headers the test needs; skip when the compiler lacks one.
+    miss=
+    if [ -f "$ROOT/tests/run/$base.requires" ]; then
+        qcc=$(echo $CCS | awk '{print $1}')
+        while IFS= read -r h || [ -n "$h" ]; do
+            h=$(printf '%s' "$h" | tr -d '\r ')
+            [ -n "$h" ] || continue
+            printf '#include <%s>\n' "$h" >"$TMP/req.c"
+            if [ "$qcc" != cl ] && ! "$qcc" -E "$TMP/req.c" >/dev/null 2>&1; then miss=$h; break; fi
+        done <"$ROOT/tests/run/$base.requires"
+    fi
+    if [ -n "$miss" ]; then
+        SKIP=$((SKIP + 1)); echo "SKIP run/$base (needs $miss)"; continue
+    fi
     W=$TMP/$base
     mkdir -p "$W/a" "$W/b"
     DET=$W/details

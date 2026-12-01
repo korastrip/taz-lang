@@ -6,6 +6,7 @@
 
 #ifdef _WIN32
 #include <direct.h>
+#include <fcntl.h>
 #include <io.h>
 #include <process.h>
 #include <windows.h>
@@ -17,6 +18,14 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
+
+void sys_init(void) {
+#ifdef _WIN32
+    /* diagnostics and emitted files are byte for byte the same on every OS */
+    (void)_setmode(_fileno(stdout), _O_BINARY);
+    (void)_setmode(_fileno(stderr), _O_BINARY);
+#endif
+}
 
 static bool mkdir1(const char *p) {
 #ifdef _WIN32
