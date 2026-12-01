@@ -1,13 +1,15 @@
 # Taz for Zed
 
-Zed extension for the Taz language: syntax highlighting (including `{expr}`
-string interpolation), bracket matching, auto-indentation, outline (functions,
-methods, structs and their fields, enums and their variants, types), text
-objects, and a run button on `fn main()`.
+Zed extension for the Taz language: errors underlined as you type (the
+`taz lsp` language server runs `taz check` on the current buffer), syntax
+highlighting (including `{expr}` string interpolation), bracket matching,
+auto-indentation, outline (functions, methods, structs and their fields, enums
+and their variants, types), text objects, and a run button on `fn main()`.
 
 ```
 editors/zed/
-  extension.toml              extension manifest, points at the grammar
+  extension.toml              extension manifest: grammar + language server
+  Cargo.toml, src/taz.rs      starts `taz lsp` (compiled to WebAssembly by Zed)
   update-grammar-rev.sh       sets the grammar repository + commit in extension.toml
   languages/taz/
     config.toml               file types, comments, brackets, tab size
@@ -18,6 +20,24 @@ editors/zed/
 
 The grammar itself lives in [`tree-sitter-taz/`](../../tree-sitter-taz) at the
 root of this repository.
+
+## Diagnostics (language server)
+
+The extension starts `taz lsp`, which checks the buffer on every change and on
+save, and reports the errors of `taz check` (with their hints) where they are.
+It needs a `taz` that has the `lsp` command on the `PATH` Zed sees (for example
+`~/.local/bin/taz`, from `make` in this repository). To use another binary:
+
+```json
+// Zed settings
+{ "lsp": { "taz": { "binary": { "path": "/path/to/taz" } } } }
+```
+
+`zed: open log` shows "taz not found in PATH" if Zed cannot find it. Only
+diagnostics for now: no completion, hover or go-to-definition.
+
+Zed compiles `src/taz.rs` to WebAssembly when it installs the extension; that
+needs Rust installed with rustup (Zed adds the `wasm32-wasip1` target itself).
 
 ## How Zed finds the grammar
 
@@ -71,9 +91,11 @@ grammar; that happens automatically.
 
 ## After changing the grammar or the queries
 
-- **Queries only** (`languages/taz/*.scm`, `config.toml`, `tasks.json`): run
-  `zed: rebuild dev extension` (or reinstall it from the Extensions page). No
-  commit needed.
+- **Queries only** (`languages/taz/*.scm`, `config.toml`, `tasks.json`) or
+  `src/taz.rs`: run `zed: rebuild dev extension` (or reinstall it from the
+  Extensions page). No commit needed.
+- **Language server** (`src/lsp.c` in the compiler): rebuild `taz`, copy it to
+  your `PATH`, then `editor: restart language server` in Zed.
 - **Grammar** (`tree-sitter-taz/grammar.js` or `src/scanner.c`):
   ```sh
   cd tree-sitter-taz
@@ -114,9 +136,8 @@ entries into your project's `.zed/tasks.json`.
 - Zed applies the **last** matching pattern in `highlights.scm`, while the
   tree-sitter CLI applies the first. The file is written for Zed (general rules
   first, specific ones after).
-- Publishing to the Zed extension registry will need a public repository URL
-  for the grammar (replace the `file://` URL), a `LICENSE` file in the
-  extension directory, and a top-level `repository` key.
+- Publishing to the Zed extension registry will need a `LICENSE` file in the
+  extension directory and a top-level `repository` key.
 
 ## Future work
 

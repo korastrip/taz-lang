@@ -5,7 +5,7 @@ CFLAGS ?= -O2 -g
 CFLAGS_EXTRA ?=
 LDFLAGS_EXTRA ?=
 
-SRCS = src/util.c src/diag.c src/lexer.c src/parser.c src/types.c src/check.c src/codegen.c src/toml.c src/bind.c src/sys.c src/main.c
+SRCS = src/util.c src/diag.c src/lexer.c src/parser.c src/types.c src/check.c src/codegen.c src/toml.c src/bind.c src/lsp.c src/sys.c src/main.c
 OBJS = $(SRCS:src/%.c=$(BUILD)/obj/%.o) $(BUILD)/obj/embedded.o
 EMBEDDED = $(wildcard runtime/*.c runtime/*.h lib/tz/*.tz)
 
@@ -34,6 +34,7 @@ test: $(BUILD)/taz
 	@test -x scripts/run_tests.sh || { echo "scripts/run_tests.sh missing (tests owner)"; exit 1; }
 	scripts/run_tests.sh $(BUILD)/taz
 	tests/bind/run.sh $(BUILD)/taz
+	tests/lsp/run.sh $(BUILD)/taz
 
 quality: $(BUILD)/taz
 	@test -x scripts/quality.sh || { echo "scripts/quality.sh missing (tests owner)"; exit 1; }

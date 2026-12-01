@@ -85,7 +85,7 @@
 ## Extension Zed
 - [x] Grammaire tree-sitter + extension (`editors/zed/`)
 - [x] Réaligner sur `grammar/*.peg` (précédences à la Go, blocs `@impc { }` ; 37 tests du corpus OK ; à refaire : commit puis `editors/zed/update-grammar-rev.sh`)
-- [ ] Plus tard : brancher un language server (`taz check`)
+- [x] Language server : `taz lsp` (diagnostiques de `taz check` en direct), branché dans l'extension Zed (`editors/zed/src/taz.rs`) ; test `tests/lsp/`. Reste à faire plus tard : complétion, survol, aller à la définition
 
 ## Docs
 - [x] `README.md` : installation + tour de 5 minutes (exemples vérifiés)

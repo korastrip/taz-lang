@@ -55,6 +55,7 @@ UBSan, `make fuzz` throws random sources at the parser and checker.
 | `taz emit file.tz -o dir/` | write the generated C plus the runtime files it needs |
 | `taz check file.tz` | parse and type-check only |
 | `taz bind header.h [-o out.tz]` | write Taz declarations for a C header |
+| `taz lsp` | language server: editors underline the errors of `taz check` as you type |
 | `taz test [dir]` | run every `*_test.tz` under dir |
 
 Exit codes: 0 on success, 1 when the compiler reported errors, 2 for usage
@@ -245,7 +246,7 @@ same input always produces the same bytes.
 | `lib/tz/` | standard modules written in Taz |
 | `tests/`, `fuzz/`, `scripts/` | golden tests, quality checks, fuzzer |
 | `bench/` | benchmarks against C, Go, Rust and Python ([results](bench/RESULTS.md)) |
-| `editors/zed/`, `tree-sitter-taz/` | editor support |
+| `editors/zed/`, `tree-sitter-taz/` | Zed extension (highlighting, errors through `taz lsp`) |
 
 Design decisions are recorded in [DESIGN.md](DESIGN.md); the original
 specification is [docs/SPEC.md](docs/SPEC.md).

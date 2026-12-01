@@ -1,11 +1,15 @@
 id = "taz"
 name = "Taz"
-version = "0.1.0"
+version = "0.2.0"
 schema_version = 1
 authors = ["Karibsen Studio"]
-description = "Taz language support: syntax highlighting, outline, indentation, text objects and run buttons."
+description = "Taz language support: diagnostics from taz check (language server), syntax highlighting, outline, indentation, text objects and run buttons."
 
 [grammars.taz]
 repository = "https://github.com/korastrip/taz-lang"
 rev = "ca390279a323002bd216dbeec3f391626608fa9a"
 path = "tree-sitter-taz"
+
+[language_servers.taz]
+name = "taz"
+languages = ["Taz"]

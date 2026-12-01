@@ -20,6 +20,7 @@ const char *src_line(SrcFile *f, int line, int *len_out);
 
 extern int diag_errors;
 extern bool diag_quiet;
+extern FILE *diag_machine; /* when set, diagnostics are written there, one per line (taz lsp) */
 void diag_error(SrcFile *f, int line, int col, int len, const char *hint, const char *fmt, ...);
 void diag_plain(const char *fmt, ...); /* "taz: error: ..." without location */
 
@@ -345,6 +346,10 @@ Node *parse_file(SrcFile *f);
 const char *std_lib_source(const char *name, size_t *len); /* lib/tz/<name>.tz */
 bool runtime_has_file(const char *name);
 bool load_program(const char *path);
+/* Same, with the entry file's text given (unsaved editor buffer); path is
+   still used for diagnostics and to resolve "./" imports. */
+bool load_program_text(const char *path, char *text, size_t len);
+int lsp_main(const char *self); /* taz lsp: language server on stdin/stdout */
 bool load_project_file(const char *entry_path); /* taz.toml next to the entry file */
 bool check_program(void);
 Type *resolve_c_type(Decl *d, Node *tnode); /* type of an @impc declaration (C scalars kept) */

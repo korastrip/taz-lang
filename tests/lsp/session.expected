@@ -1,0 +1,17 @@
+initialize: {"textDocumentSync": {"change": 1, "openClose": true, "save": {"includeText": false}}}
+didOpen, semicolons:
+  3:10-3:11 unexpected ';' | hint: Taz statements end at the end of the line
+  7:19-7:20 unexpected ';' | hint: Taz statements end at the end of the line
+semicolons removed:
+  3:9-3:10 return value: expected str, found int | hint: convert with str(...)
+after a two-byte character:
+  3:17-3:18 unknown name 'x'
+error in an imported module:
+  0:0-0:0 in util.tz:2:3: 'helper' must return int, found str
+valid:
+  (none)
+didClose:
+  (none)
+unsupported request: -32601
+shutdown: None
+exit status: 0

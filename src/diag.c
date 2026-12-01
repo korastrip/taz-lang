@@ -9,6 +9,24 @@
 
 int diag_errors = 0;
 bool diag_quiet = false;
+FILE *diag_machine = NULL;
+
+/* One diagnostic per line for tools (taz lsp): fields separated by tabs,
+   tabs and newlines inside them replaced by spaces:
+   path  line  col  len  message  hint */
+static void machine_field(const char *s, bool last) {
+    for (; s && *s; s++) {
+        fputc(*s == '\t' || *s == '\n' || *s == '\r' ? ' ' : *s, diag_machine);
+    }
+    fputc(last ? '\n' : '\t', diag_machine);
+}
+
+static void machine_diag(const char *path, int line, int col, int len, const char *msg, const char *hint) {
+    machine_field(path, false);
+    fprintf(diag_machine, "%d\t%d\t%d\t", line, col, len);
+    machine_field(msg, false);
+    machine_field(hint ? hint : "", true);
+}
 
 SrcFile *src_new(const char *path, char *text, size_t len) {
     SrcFile *f = (SrcFile *)xcalloc(1, sizeof(SrcFile));
@@ -64,6 +82,14 @@ void diag_error(SrcFile *f, int line, int col, int len, const char *hint, const 
     va_list ap;
     Buf b;
     diag_errors++;
+    if (diag_machine) {
+        char *msg;
+        va_start(ap, fmt);
+        msg = xvfmt(fmt, ap);
+        va_end(ap);
+        machine_diag(f ? f->path : "", line, col, len, msg, hint);
+        return;
+    }
     if (diag_quiet) {
         return;
     }
@@ -142,6 +168,14 @@ void diag_error(SrcFile *f, int line, int col, int len, const char *hint, const 
 void diag_plain(const char *fmt, ...) {
     va_list ap;
     diag_errors++;
+    if (diag_machine) {
+        char *msg;
+        va_start(ap, fmt);
+        msg = xvfmt(fmt, ap);
+        va_end(ap);
+        machine_diag("", 0, 0, 0, msg, NULL);
+        return;
+    }
     if (diag_quiet) {
         return;
     }

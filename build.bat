@@ -17,5 +17,5 @@ for %%f in (runtime\*.c runtime\*.h lib\tz\*.tz) do set FILES=!FILES! %%f
 rem 2. the compiler
 cl %CFLAGS% /Fo%BUILD%\obj\ /Fe%BUILD%\taz.exe ^
     src\util.c src\diag.c src\lexer.c src\parser.c src\types.c src\check.c ^
-    src\codegen.c src\toml.c src\bind.c src\sys.c src\main.c %BUILD%\embedded.c || exit /b 1
+    src\codegen.c src\toml.c src\bind.c src\lsp.c src\sys.c src\main.c %BUILD%\embedded.c || exit /b 1
 echo built %BUILD%\taz.exe

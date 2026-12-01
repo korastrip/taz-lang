@@ -308,6 +308,7 @@ static int usage(void) {
           "       taz emit file.tz -o dir\n"
           "       taz check file.tz\n"
           "       taz bind header.h [-o out.tz]  Taz declarations for a C header\n"
+          "       taz lsp                       language server (diagnostics) on stdin/stdout\n"
           "       taz test [dir]                run every *_test.tz\n"
           "       taz --version\n",
           stderr);
@@ -318,14 +319,59 @@ static int compile_fail(void) {
     return diag_errors ? 1 : 2;
 }
 
+/* taz check [--diagnostics OUT] [--text FILE] file.tz
+   --diagnostics writes one diagnostic per line to OUT (used by taz lsp);
+   --text checks the content of FILE as if it were file.tz (unsaved buffer). */
 static int cmd_check(int argc, char **argv) {
-    if (argc != 1) {
+    const char *src = NULL;
+    const char *diags = NULL;
+    const char *textfile = NULL;
+    FILE *df = NULL;
+    bool ok;
+    int i;
+    for (i = 0; i < argc; i++) {
+        if (str_eq(argv[i], "--diagnostics") && i + 1 < argc) {
+            diags = argv[++i];
+        } else if (str_eq(argv[i], "--text") && i + 1 < argc) {
+            textfile = argv[++i];
+        } else if (!src) {
+            src = argv[i];
+        } else {
+            return usage();
+        }
+    }
+    if (!src) {
         return usage();
     }
-    if (!load_program(argv[0])) {
-        return compile_fail();
+    if (diags) {
+        df = fopen(diags, "wb");
+        if (!df) {
+            fprintf(stderr, "taz: error: cannot write '%s'\n", diags);
+            return 2;
+        }
+        diag_machine = df;
     }
-    return check_program() ? 0 : 1;
+    if (textfile) {
+        size_t len = 0;
+        char *text = read_file(textfile, &len);
+        if (!text) {
+            fprintf(stderr, "taz: error: cannot read '%s'\n", textfile);
+            return 2;
+        }
+        ok = load_program_text(src, text, len);
+    } else {
+        ok = load_program(src);
+    }
+    if (ok) {
+        ok = check_program();
+    }
+    if (df) {
+        fclose(df);
+    }
+    if (!ok) {
+        return diag_errors ? 1 : 2;
+    }
+    return 0;
 }
 
 static int cmd_emit(int argc, char **argv) {
@@ -491,6 +537,9 @@ int main(int argc, char **argv) {
     }
     if (str_eq(argv[1], "run")) {
         return cmd_run(argc - 2, argv + 2);
+    }
+    if (str_eq(argv[1], "lsp")) {
+        return lsp_main(argv[0]);
     }
     if (str_eq(argv[1], "bind")) {
         if (argc == 3) {

@@ -441,12 +441,16 @@ static Module *load_source(const char *key, const char *display, char *text, siz
 bool load_program(const char *path) {
     size_t len = 0;
     char *text = read_file(path, &len);
-    int i;
-    int j;
     if (!text) {
         fprintf(stderr, "taz: error: cannot read '%s'\n", path);
         return false;
     }
+    return load_program_text(path, text, len);
+}
+
+bool load_program_text(const char *path, char *text, size_t len) {
+    int i;
+    int j;
     types_init();
     prog.entry = load_source(norm_path(path), path, text, len, dir_of(path), "main", false);
     prog.entry->is_entry = true;

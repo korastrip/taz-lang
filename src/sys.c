@@ -27,6 +27,12 @@ void sys_init(void) {
 #endif
 }
 
+void sys_binary_stdin(void) {
+#ifdef _WIN32
+    (void)_setmode(_fileno(stdin), _O_BINARY);
+#endif
+}
+
 static bool mkdir1(const char *p) {
 #ifdef _WIN32
     return _mkdir(p) == 0 || sys_exists(p);
