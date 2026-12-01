@@ -1,0 +1,6 @@
+@imp "tz/io"
+@imp "tz/color"
+
+fn main() {
+  io.print(color.style("x", "bold purple"))
+}

@@ -14,6 +14,7 @@ C must be touched) is `runtime/tz_<name>.{h,c}`, and every OS-specific call live
 |---|---|
 | `print(s: str)` | write `s` and a newline to stdout |
 | `eprint(s: str)` | write `s` and a newline to stderr (stdout is flushed first) |
+| `printc(s: str, style: str)` / `eprintc(s: str, style: str)` | same with a color style (`"bold green"`, see tz/color); plain text when the stream is not a terminal |
 | `write(s: str)` | write `s` to stdout, no newline |
 | `ewrite(s: str)` | write `s` to stderr, no newline |
 | `flush()` | flush stdout and stderr |
@@ -23,6 +24,34 @@ C must be touched) is `runtime/tz_<name>.{h,c}`, and every OS-specific call live
 
 On a Windows console, output is written as UTF-16 (`WriteConsoleW`) and input read
 with `ReadConsoleW`, so UTF-8 text displays correctly without changing the code page.
+
+## tz/color
+
+Colors and styles for terminal output. Every function returns a `str`, so the
+result goes anywhere a string goes:
+
+```
+io.print("status: {color.green("ok")}, {color.bold(color.red("2 failed"))}")
+io.print(color.style(" FAIL ", "bold white on red"))
+io.printc("done", "green")
+```
+
+| Function | Description |
+|---|---|
+| `red(s)`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `white`, `gray`, `black` | foreground colors |
+| `bold(s)`, `dim`, `italic`, `underline`, `inverse`, `strike` | text styles |
+| `style(s: str, spec: str) -> str` | any combination: modifiers `bold dim italic underline blink inverse hidden strike`, colors `black red green yellow blue magenta cyan white gray`, `bright-<color>`, `#rrggbb` (24-bit), background `on <color>`; an unknown word panics |
+| `rgb(s: str, r: int, g: int, b: int) -> str` | 24-bit foreground color (components clamped to 0..255) |
+| `paint(s: str, spec: str, stream: int) -> str` | `style` for stream 1 (stdout) or 2 (stderr) |
+| `enabled(stream: int) -> bool` | whether colors are written to that stream |
+| `strip(s: str) -> str` | removes every ANSI escape sequence |
+| `width(s: str) -> int` | number of characters once the escapes are removed (for alignment) |
+
+Colors are written only when the stream is a terminal (and `TERM` is not
+`dumb`): output redirected to a file or a pipe stays plain text. `NO_COLOR`
+(non-empty) turns colors off, `FORCE_COLOR` or `CLICOLOR_FORCE` turns them on
+(`0` turns them off). On Windows the console's ANSI mode is enabled on first
+use. A colored string nested in another keeps the outer color after it.
 
 ## tz/fs
 

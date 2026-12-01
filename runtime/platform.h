@@ -54,6 +54,9 @@ void tz_pf_entropy(uint8_t *buf, size_t n);
 
 /* Standard streams. */
 void tz_pf_write(int64_t stream, tz_str s); /* stream 1 = stdout, 2 = stderr; UTF-8 console on Windows */
+/* true if the stream is a terminal that understands ANSI escape sequences
+   (on Windows, enables virtual terminal processing on the console). */
+bool tz_pf_ansi_terminal(int64_t stream);
 int tz_pf_read_line(tz_str *out); /* 1 line (without \n or \r\n), 0 end of input, -1 error */
 bool tz_pf_read_stdin(tz_str *out, tz_str *err);
 

@@ -1,4 +1,5 @@
 // tz/io: standard input and output.
+@imp "tz/color"
 
 pub extern fn write(s: str) -> void
 pub extern fn ewrite(s: str) -> void
@@ -13,6 +14,19 @@ pub fn print(s: str) {
 
 pub fn eprint(s: str) {
   ewrite(s)
+  ewrite("\n")
+}
+
+// print with a color style, e.g. io.printc("done", "bold green") (see tz/color
+// for the words). Plain text when stdout is not a terminal.
+pub fn printc(s: str, style: str) {
+  write(color.paint(s, style, 1))
+  write("\n")
+}
+
+// eprint with a color style; plain text when stderr is not a terminal.
+pub fn eprintc(s: str, style: str) {
+  ewrite(color.paint(s, style, 2))
   ewrite("\n")
 }
 

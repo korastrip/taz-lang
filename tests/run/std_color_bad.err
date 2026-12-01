@@ -1,0 +1,1 @@
+tz/color.tz:192: panic: color: unknown style 'purple' in "bold purple" (modifiers: bold dim italic underline blink inverse hidden strike; colors: black red green yellow blue magenta cyan white gray, bright-<color>, #rrggbb; background: on <color>)

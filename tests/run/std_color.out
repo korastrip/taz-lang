@@ -1,0 +1,17 @@
+plain: red x enabled=false
+printc plain
+enabled=true true
+[31mred[0m[32mgreen[0m[33myellow[0m[34mblue[0m
+[35mm[0m[36mc[0m[37mw[0m[90mg[0m[30mk[0m
+[1mb[0m[2md[0m[3mi[0m[4mu[0m[7mv[0m[9ms[0m
+[1;37;41mx[0m
+[96;48;2;16;32;48mx[0m
+[38;2;255;136;0mx[0m
+[38;2;255;0;128mx[0m
+[31ma [1mb[0m[31m c[0m
+[1m[31mnested end[0m
+x
+[1;32mprintc[0m
+strip [é x] width 5
+NO_COLOR wins: red enabled=false
+FORCE_COLOR=0: red

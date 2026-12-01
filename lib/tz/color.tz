@@ -1,0 +1,239 @@
+// tz/color: colors and text styles for terminal output (ANSI escape sequences).
+//
+//   io.print("status: {color.green("ok")}")
+//   io.print(color.style("warning", "bold yellow"))
+//   io.print(color.style(" FAIL ", "bold white on red"))
+//   io.printc("done", "green")            // same thing through tz/io
+//
+// Colors are only written when the output is a terminal: a program piped to a
+// file or another program prints plain text. NO_COLOR=1 turns them off,
+// FORCE_COLOR=1 turns them on everywhere. color.strip removes them.
+@imp "tz/string"
+
+// true when colors are written to stream 1 (stdout) or 2 (stderr).
+pub extern fn enabled(stream: int) -> bool
+
+let esc = "\u{1b}["
+let reset = "\u{1b}[0m"
+
+// ---------------------------------------------------------------- shortcuts
+
+pub fn black(s: str) -> str { paint(s, "black", 1) }
+pub fn red(s: str) -> str { paint(s, "red", 1) }
+pub fn green(s: str) -> str { paint(s, "green", 1) }
+pub fn yellow(s: str) -> str { paint(s, "yellow", 1) }
+pub fn blue(s: str) -> str { paint(s, "blue", 1) }
+pub fn magenta(s: str) -> str { paint(s, "magenta", 1) }
+pub fn cyan(s: str) -> str { paint(s, "cyan", 1) }
+pub fn white(s: str) -> str { paint(s, "white", 1) }
+pub fn gray(s: str) -> str { paint(s, "gray", 1) }
+
+pub fn bold(s: str) -> str { paint(s, "bold", 1) }
+pub fn dim(s: str) -> str { paint(s, "dim", 1) }
+pub fn italic(s: str) -> str { paint(s, "italic", 1) }
+pub fn underline(s: str) -> str { paint(s, "underline", 1) }
+pub fn inverse(s: str) -> str { paint(s, "inverse", 1) }
+pub fn strike(s: str) -> str { paint(s, "strike", 1) }
+
+// 24-bit foreground color, each component 0..255.
+pub fn rgb(s: str, r: int, g: int, b: int) -> str {
+  if (!enabled(1)) {
+    return s
+  }
+  wrap(s, "38;2;{clamp(r)};{clamp(g)};{clamp(b)}")
+}
+
+// ---------------------------------------------------------------- styles
+
+// Applies a style for stdout. The spec is a list of words:
+//   modifiers  bold dim italic underline blink inverse hidden strike
+//   colors     black red green yellow blue magenta cyan white gray,
+//              bright-red ... bright-white, or #rrggbb (24-bit)
+//   background "on" followed by a color: "white on red", "on #202020"
+// An unknown word is a programming error and panics.
+pub fn style(s: str, spec: str) -> str {
+  paint(s, spec, 1)
+}
+
+// Same as style, for the given stream (1 stdout, 2 stderr): the text stays
+// plain when that stream does not show colors.
+pub fn paint(s: str, spec: str, stream: int) -> str {
+  codes = parse(spec)
+  if (codes == "" || !enabled(stream)) {
+    return s
+  }
+  wrap(s, codes)
+}
+
+// Removes every ANSI escape sequence (ESC [ ... final byte).
+pub fn strip(s: str) -> str {
+  parts: [str] = []
+  start = 0
+  i = 0
+  while (i < len(s)) {
+    if (s[i] == 27 && i + 1 < len(s) && s[i + 1] == 91) {
+      if (i > start) {
+        parts.push(s.slice(start, i))
+      }
+      j = i + 2
+      while (j < len(s) && (s[j] < 64 || s[j] > 126)) {
+        j += 1
+      }
+      i = j + 1
+      start = i
+    } else {
+      i += 1
+    }
+  }
+  if (start == 0) {
+    return s
+  }
+  if (start < len(s)) {
+    parts.push(s.slice(start, len(s)))
+  }
+  string.join(parts, "")
+}
+
+// Visible width in bytes once escape sequences are removed (for alignment).
+pub fn width(s: str) -> int {
+  string.count(strip(s))
+}
+
+// ---------------------------------------------------------------- internals
+
+// Text inside another color keeps the outer color after an inner reset.
+fn wrap(s: str, codes: str) -> str {
+  start = "{esc}{codes}m"
+  inner = string.replace(s, reset, reset + start)
+  if (string.suffix(inner, reset + start)) {
+    // s already ends with a reset: no need to reopen the style and close it again
+    return "{start}{inner.slice(0, len(inner) - len(start))}"
+  }
+  "{start}{inner}{reset}"
+}
+
+fn clamp(v: int) -> int {
+  if (v < 0) {
+    return 0
+  }
+  if (v > 255) {
+    return 255
+  }
+  v
+}
+
+fn colorcode(word: str) -> int? {
+  match (word) {
+    "black" => 30
+    "red" => 31
+    "green" => 32
+    "yellow" => 33
+    "blue" => 34
+    "magenta" => 35
+    "cyan" => 36
+    "white" => 37
+    "gray" | "grey" | "bright-black" => 90
+    "bright-red" => 91
+    "bright-green" => 92
+    "bright-yellow" => 93
+    "bright-blue" => 94
+    "bright-magenta" => 95
+    "bright-cyan" => 96
+    "bright-white" => 97
+    _ => none
+  }
+}
+
+fn modcode(word: str) -> int? {
+  match (word) {
+    "bold" => 1
+    "dim" => 2
+    "italic" => 3
+    "underline" => 4
+    "blink" => 5
+    "inverse" => 7
+    "hidden" => 8
+    "strike" => 9
+    _ => none
+  }
+}
+
+fn hexdigit(c: int) -> int {
+  if (c >= 48 && c <= 57) {
+    return c - 48
+  }
+  if (c >= 97 && c <= 102) {
+    return c - 87
+  }
+  if (c >= 65 && c <= 70) {
+    return c - 55
+  }
+  -1
+}
+
+// "#ff8800" -> "255;136;0", or none if it is not a 6-digit hex color.
+fn hexrgb(word: str) -> str? {
+  if (len(word) != 7 || word[0] != 35) {
+    return none
+  }
+  vals: [int] = []
+  for (k in 0..<3) {
+    hi = hexdigit(word[1 + 2 * k])
+    lo = hexdigit(word[2 + 2 * k])
+    if (hi < 0 || lo < 0) {
+      return none
+    }
+    vals.push(hi * 16 + lo)
+  }
+  "{vals[0]};{vals[1]};{vals[2]}"
+}
+
+fn bad(word: str, spec: str) -> str {
+  panic("color: unknown style '{word}' in \"{spec}\" (modifiers: bold dim italic underline blink inverse hidden strike; colors: black red green yellow blue magenta cyan white gray, bright-<color>, #rrggbb; background: on <color>)")
+  ""
+}
+
+// "bold white on red" -> "1;37;41"
+fn parse(spec: str) -> str {
+  codes: [str] = []
+  background = false
+  for (w in string.words(string.lower(spec))) {
+    if (w == "on") {
+      background = true
+      continue
+    }
+    match (modcode(w)) {
+      none => {}
+      m => {
+        if (background) {
+          return bad("on {w}", spec)
+        }
+        codes.push("{m}")
+        continue
+      }
+    }
+    match (colorcode(w)) {
+      none => {}
+      c => {
+        code = if (background) { c + 10 } else { c }
+        codes.push("{code}")
+        background = false
+        continue
+      }
+    }
+    match (hexrgb(w)) {
+      none => {}
+      v => {
+        kind = if (background) { "48" } else { "38" }
+        codes.push("{kind};2;{v}")
+        background = false
+        continue
+      }
+    }
+    return bad(w, spec)
+  }
+  if (background) {
+    return bad("on", spec)
+  }
+  string.join(codes, ";")
+}

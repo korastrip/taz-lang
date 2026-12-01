@@ -1,0 +1,35 @@
+@imp "tz/io"
+@imp "tz/os"
+@imp "tz/color"
+
+fn show(s: str) {
+  io.print(s)
+}
+
+fn main() -> void! {
+  // tests write to a file: no colors unless forced
+  try os.unsetenv("NO_COLOR")
+  try os.unsetenv("FORCE_COLOR")
+  try os.unsetenv("CLICOLOR_FORCE")
+  show("plain: {color.red("red")} {color.style("x", "bold on blue")} enabled={color.enabled(1)}")
+  io.printc("printc plain", "green")
+  try os.setenv("FORCE_COLOR", "1")
+  show("enabled={color.enabled(1)} {color.enabled(2)}")
+  show(color.red("red") + color.green("green") + color.yellow("yellow") + color.blue("blue"))
+  show(color.magenta("m") + color.cyan("c") + color.white("w") + color.gray("g") + color.black("k"))
+  show(color.bold("b") + color.dim("d") + color.italic("i") + color.underline("u") + color.inverse("v") + color.strike("s"))
+  show(color.style("x", "bold white on red"))
+  show(color.style("x", "BRIGHT-CYAN on #102030"))
+  show(color.style("x", "#ff8800"))
+  show(color.rgb("x", 300, -5, 128))
+  show(color.red("a {color.bold("b")} c"))
+  show(color.bold(color.red("nested end")))
+  show(color.style("x", ""))
+  io.printc("printc", "bold green")
+  show("strip [{color.strip(color.style("é x", "bold red on blue"))}] width {color.width(color.green("héllo"))}")
+  try os.setenv("NO_COLOR", "1")
+  show("NO_COLOR wins: {color.red("red")} enabled={color.enabled(1)}")
+  try os.unsetenv("NO_COLOR")
+  try os.setenv("FORCE_COLOR", "0")
+  show("FORCE_COLOR=0: {color.red("red")}")
+}

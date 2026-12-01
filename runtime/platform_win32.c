@@ -788,6 +788,23 @@ static bool pf_console(HANDLE h) {
     return h != NULL && h != INVALID_HANDLE_VALUE && GetConsoleMode(h, &mode);
 }
 
+#ifndef ENABLE_VIRTUAL_TERMINAL_PROCESSING
+#define ENABLE_VIRTUAL_TERMINAL_PROCESSING 0x0004
+#endif
+
+bool tz_pf_ansi_terminal(int64_t stream) {
+    HANDLE h = GetStdHandle(stream == 2 ? STD_ERROR_HANDLE : STD_OUTPUT_HANDLE);
+    DWORD mode;
+    if (h == NULL || h == INVALID_HANDLE_VALUE || !GetConsoleMode(h, &mode)) {
+        return false;
+    }
+    if (mode & ENABLE_VIRTUAL_TERMINAL_PROCESSING) {
+        return true;
+    }
+    /* Windows 10 and later understand ANSI sequences once this is set */
+    return SetConsoleMode(h, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING) != 0;
+}
+
 void tz_pf_write(int64_t stream, tz_str s) {
     FILE *f = stream == 2 ? stderr : stdout;
     HANDLE h = GetStdHandle(stream == 2 ? STD_ERROR_HANDLE : STD_OUTPUT_HANDLE);

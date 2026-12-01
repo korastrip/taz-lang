@@ -245,6 +245,14 @@ bool tz_pf_is_windows(void) {
     return false;
 }
 
+bool tz_pf_ansi_terminal(int64_t stream) {
+    const char *term = getenv("TERM");
+    if (!isatty(stream == 2 ? 2 : 1)) {
+        return false;
+    }
+    return term == NULL || strcmp(term, "dumb") != 0;
+}
+
 tz_list_str tz_pf_args(void) {
     tz_list_str l = tz_list_str_new();
     int64_t n = tz_rt_argc();
