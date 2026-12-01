@@ -1,9 +1,11 @@
 # Taz
 
-Taz is a small, statically typed scripting language that compiles to plain C99.
-You write it like a script and run it with `taz run`; the compiler turns it into
-readable C, hands it to the system C compiler and caches the binary, so the second
-run starts in a few milliseconds.
+Taz is a small, statically typed language for writing command-line tools. It
+compiles to plain C99: you write it like a script and run it with `taz run`
+(cached, the second run starts in a few milliseconds), then `taz build` gives
+you a native binary of a few dozen kilobytes that needs nothing installed.
+Argument parsing with subcommands and help (`tz/cli`), colors (`tz/color`),
+files, processes and JSON are in the standard library.
 
 ```
 @imp "tz/io"

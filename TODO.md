@@ -1,5 +1,7 @@
 # TODO — ce qu'il reste à faire
 
+Positionnement (2026-12-02) : Taz est fait d'abord pour écrire des CLI (petits binaires natifs, démarrage instantané, `tz/cli` et `tz/color` inclus). Les sections « Outils CLI » et « Réseau (client) » sont les priorités.
+
 État au 2026-12-01 (mis à jour après codegen). Détails par owner dans `coord/STATUS.md`, demandes ouvertes dans `coord/REQUESTS.md` (19), spec complète dans `docs/SPEC.md`.
 
 ## Priorité 1 : chemin critique (tout le reste attend ça)
@@ -63,18 +65,30 @@
 - [x] Vérifier avec le vrai compilateur + `tests/runtime/run.sh real` contre le vrai `tz_runtime.c`
 - [x] Compiler `platform_win32.c` sur Windows : compile en strict avec mingw-w64 ; sous Wine, `taz.exe` compile et fait tourner 123/124 tests (`std_os` appelle `sh`, absent de Wine)
 
-## Réseau (`tz/http`)
-- [ ] Client `tz/http` : `http.get(url) -> Response!`, `http.post(url, body)`, `http.request(...)` (méthode, en-têtes, timeout), `Response { status, headers, body }`, erreurs en `T!` ; côté C sur libcurl (emballé comme `tz/sqlite` : pas de pointeurs côté Taz) ou sur la couche `platform_*` (sockets + TLS) ; `-lcurl` ajouté par le driver quand `tz/http` est importé
-- [ ] Serveur HTTP : `http.listen(port)` puis une boucle `for (req in server) { req.respond(200, "ok") }` (Taz n'a pas de fonctions en valeur, donc pas de callback `serve(handler)` ; à revoir si le langage en gagne) ; `Request { method, path, query, headers, body }`, réponses avec statut, en-têtes, corps
-- [ ] Couche plateforme réseau : sockets TCP (`platform_posix.c` / `platform_win32.c` avec Winsock), bind/listen/accept, lecture/écriture avec timeouts
-- [ ] Plusieurs connexions à la fois : décider entre une connexion à la fois (v1 simple), `poll`/event loop dans le runtime, ou des threads (le refcount n'est pas thread-safe aujourd'hui)
-- [ ] Tests : client contre un serveur local lancé par le test, serveur interrogé par `curl` ; exemples `examples/http_get.tz` et `examples/http_server.tz` ; doc dans `docs/stdlib.md`
+## Réseau (`tz/http`) : client seulement
+Un CLI appelle des API ; il ne sert pas de pages. Le client est dans le périmètre, le serveur non.
+- [ ] Client `tz/http` : `http.get(url) -> Response!`, `http.post(url, body)`, `http.request(...)` (méthode, en-têtes, timeout), `Response { status, headers, body }`, erreurs en `T!` ; côté C sur libcurl, emballé comme `tz/sqlite` (pas de pointeurs côté Taz) ; `-lcurl` ajouté par le driver quand `tz/http` est importé
+- [ ] Helpers JSON : `http.getjson(url) -> json.Json!`, corps JSON pour `post`
+- [ ] Tests contre un serveur local lancé par le test (ou `python3 -m http.server`), exemple `examples/http_get.tz`, doc dans `docs/stdlib.md`
+- [ ] Hors périmètre pour l'instant : serveur HTTP (sockets serveur, plusieurs connexions, pas de fonctions en valeur pour un `serve(handler)`) ; à reconsidérer seulement si le langage sort du créneau CLI
 
 ## Lib CLI (`tz/cli`)
 - [x] `lib/tz/cli.tz` et `docs/cli.md` écrits
 - [x] Le compiler et le faire tourner (bug d'ordre des définitions de types récursifs corrigé dans le codegen)
 - [x] Tests golden `tests/run/std_cli*` : `std_cli_flags` (27 lignes de commande), `std_cli_sub` (sous-commandes, aide, version, erreurs), `std_cli_run`/`std_cli_greet` (`run()`, code 2, stderr)
 - [x] `examples/cli_todo.tz` (add/list/done/clear, fichier texte, testé à la main)
+
+## Outils CLI (la priorité de Taz)
+Taz est d'abord un langage pour écrire des outils en ligne de commande : ce qui suit passe avant le reste.
+- [ ] Complétion shell générée par `tz/cli` : `app completion bash|zsh|fish` (sous-commandes, flags, valeurs)
+- [ ] Flags lus depuis l'environnement : `app.env("token", "APP_TOKEN")` (ordre : ligne de commande > variable > défaut), affiché dans l'aide
+- [ ] Fichier de config : lecture de `~/.config/<app>/config.toml` ou `.json` (module `tz/config` ou dans `tz/cli`), mêmes noms que les flags
+- [ ] Interaction : `term.confirm("Continuer ?")` `[y/N]`, `term.password("Mot de passe")` (saisie masquée), `term.select("Choix", items)`, `term.ask(question, défaut)` ; plain text quand stdin n'est pas un terminal
+- [ ] Affichage : tableaux alignés (`term.table(rows)`, compatible couleurs via `color.width`), barre de progression, spinner, largeur du terminal (`term.width()`)
+- [ ] Signaux : Ctrl-C propre (`os.oninterrupt` ou drapeau `os.interrupted()`) pour nettoyer avant de quitter, code 130
+- [ ] Sorties : `io.printjson`, mode `--json` facile à ajouter dans `tz/cli`, codes de sortie documentés (0 ok, 1 erreur, 2 usage)
+- [ ] Distribution : workflow GitHub réutilisable qui compile un CLI Taz pour macOS (arm64, x86-64), Linux (x86-64, arm64) et Windows et publie une release ; `taz build --static` sous Linux ; doc « publier un CLI »
+- [ ] Exemples complets : `examples/cli_todo.tz` (fait), un client d'API (avec `tz/http`), un outil qui pilote d'autres commandes (comme easy-docker)
 
 ## Tests
 - [x] Runner, script qualité, fuzzer, script de timing, CI, 123 tests run + 48 tests erreurs
