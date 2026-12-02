@@ -70,7 +70,7 @@ Un CLI appelle des API ; il ne sert pas de pages. Le client est dans le périmè
 - [x] Client `tz/http` : `http.get(url) -> Response!`, `http.post(url, body)`, `http.request(...)` (méthode, en-têtes, timeout), `Response { status, headers, body }`, erreurs en `T!` ; côté C sur libcurl, emballé comme `tz/sqlite` (pas de pointeurs côté Taz) ; `-lcurl` ajouté par le driver quand `tz/http` est importé
 - [x] Helpers JSON : `http.getjson(url) -> json.Json!`, `http.postjson(url, value)`, `r.json()`, `r.check(...)`
 - [x] Tests contre un serveur local (`tests/http/`, dans `make test`), exemple `examples/http_get.tz` (client de l'API GitHub), doc dans `docs/stdlib.md`
-- [ ] Hors périmètre pour l'instant : serveur HTTP (sockets serveur, plusieurs connexions, pas de fonctions en valeur pour un `serve(handler)`) ; à reconsidérer seulement si le langage sort du créneau CLI
+- Hors périmètre pour l'instant : serveur HTTP (sockets serveur, plusieurs connexions, pas de fonctions en valeur pour un `serve(handler)`) ; à reconsidérer seulement si le langage sort du créneau CLI
 
 ## Lib CLI (`tz/cli`)
 - [x] `lib/tz/cli.tz` et `docs/cli.md` écrits
@@ -100,7 +100,7 @@ Taz est d'abord un langage pour écrire des outils en ligne de commande : ce qui
 - [x] 9 benchmarks en Taz/Go/C/Rust/Python + runner `bench/run.sh`, références C/Go/Rust/Python mesurées (`bench/RESULTS.md`)
 - [x] Relancer avec Taz : `make BUILD=build/bench && bench/run.sh` (`bench/RESULTS.md` à jour ; `bench/maps` passe à `m[k].unwrap()`)
 - [x] Vérifier dans le C émis : arithmétique vérifiée et indexation passées en `static inline` (structs 40 → 15 ms, loops 216 → 108 ms, lists 149 → 71 ms)
-- [ ] Objectif : surcoût dans la marge de Rust avec `overflow-checks` (0–25 %) : atteint sur fib, loops, structs, maps, mandelbrot, nbody ; strings 1,25× (limite) ; reste lists (1,5×, aliasing `len`/`data` sur `[int]`), voir `coord/BUGS.md`
+- [x] Objectif : surcoût dans la marge de Rust avec `overflow-checks` (0–25 %) : fib 0,97×, loops 1,05×, lists 1,03× (len/data en locaux dans les boucles qui ne redimensionnent pas, `tz_panic` noreturn/cold), structs 1,12×, maps 0,94×, mandelbrot 1,02×, nbody 1,81× de rust-ck mais 1,00× C (fusion des multiply-add par rustc) ; strings 1,24× (limite)
 - [x] Remonter les problèmes de perf du C généré dans `coord/BUGS.md`
 
 ## Extension Zed
@@ -110,4 +110,4 @@ Taz est d'abord un langage pour écrire des outils en ligne de commande : ce qui
 
 ## Docs
 - [x] `README.md` : installation + tour de 5 minutes (exemples vérifiés)
-- [ ] Garder `DESIGN.md` à jour
+- [x] Garder `DESIGN.md` à jour

@@ -17,6 +17,19 @@
 
 #define TZ_NOP(x) ((void)(x))
 
+/* Panics never return: telling the C compiler lets it keep the checks out of
+   the hot path (cold code, no spills around the call). */
+#if defined(__GNUC__) || defined(__clang__)
+#define TZ_NORETURN __attribute__((noreturn, cold))
+#define TZ_UNLIKELY(x) __builtin_expect(!!(x), 0)
+#elif defined(_MSC_VER)
+#define TZ_NORETURN __declspec(noreturn)
+#define TZ_UNLIKELY(x) (x)
+#else
+#define TZ_NORETURN
+#define TZ_UNLIKELY(x) (x)
+#endif
+
 /* C scalar types of @impc declarations, named so that generated code never
    spells a plain C integer type. */
 typedef char tz_c_char;
@@ -49,7 +62,7 @@ int64_t tz_rt_argc(void);
 const char *tz_rt_argv(int64_t i);
 
 /* Panics: flush stdout, print "file:line: panic: msg" to stderr, _Exit(101). */
-void tz_panic(const char *file, int64_t line, const char *msg);
+TZ_NORETURN void tz_panic(const char *file, int64_t line, const char *msg);
 
 
 /* Float classification without the <math.h> macros (some C libraries, e.g.
@@ -84,7 +97,7 @@ TZ_INLINE int64_t tz_add_i64(int64_t a, int64_t b, const char *file, int64_t lin
     uint64_t ub = (uint64_t)b;
     uint64_t ur = ua + ub;
     /* overflow iff a and b have the same sign and the result does not */
-    if (((ua ^ ur) & (ub ^ ur)) >> 63) {
+    if (TZ_UNLIKELY(((ua ^ ur) & (ub ^ ur)) >> 63)) {
         tz_panic(file, line, "integer overflow");
     }
     return tz_from_u64(ur);
@@ -95,7 +108,7 @@ TZ_INLINE int64_t tz_sub_i64(int64_t a, int64_t b, const char *file, int64_t lin
     uint64_t ub = (uint64_t)b;
     uint64_t ur = ua - ub;
     /* overflow iff a and b have different signs and the result's sign is not a's */
-    if (((ua ^ ub) & (ua ^ ur)) >> 63) {
+    if (TZ_UNLIKELY(((ua ^ ub) & (ua ^ ur)) >> 63)) {
         tz_panic(file, line, "integer overflow");
     }
     return tz_from_u64(ur);
@@ -185,7 +198,7 @@ TZ_INLINE int64_t tz_wmul_i64(int64_t a, int64_t b) {
 
 /* Bounds check for indexing: returns i, panics when out of range. */
 TZ_INLINE int64_t tz_index(int64_t i, int64_t len, const char *file, int64_t line) {
-    if (i < 0 || i >= len) {
+    if (TZ_UNLIKELY((uint64_t)i >= (uint64_t)len)) {
         tz_panic(file, line, "index out of bounds");
     }
     return i;
@@ -229,7 +242,7 @@ TZ_INLINE int64_t tz_str_byte(tz_str s, int64_t i, const char *file, int64_t lin
 }
 
 /* Panic whose message is prefix followed by the bytes of msg (panic(s), assert, unwrap). */
-void tz_panic_str(const char *file, int64_t line, const char *prefix, tz_str msg);
+TZ_NORETURN void tz_panic_str(const char *file, int64_t line, const char *prefix, tz_str msg);
 
 /* String builder (used by interpolation). */
 typedef struct {

@@ -264,6 +264,8 @@ typedef struct {
     Lvl *lv;
     bool ended;      /* the last emitted statement was return/break/continue */
     char *hint;      /* name for the list/map literal being declared */
+    Vec lcache;      /* ListCache*: lists whose len/data stay in locals during a loop */
+    Vec declared;    /* Local*: locals already declared in the C output */
 } G;
 
 typedef struct {
@@ -383,7 +385,7 @@ static bool has_effect(Node *n) {
     }
     switch (n->kind) {
     case N_CALL:
-        if (n->ck == CK_FN || n->ck == CK_CFN) {
+        if (n->ck != CK_BUILTIN && n->ck != CK_METHOD_BI && n->ck != CK_VARIANT) {
             return true;
         }
         if (n->ck == CK_BUILTIN && (n->bi == BI_PRINT || n->bi == BI_PANIC || n->bi == BI_ASSERT)) {
@@ -1054,6 +1056,149 @@ static V gen_field(G *g, Node *e) {
     return mkv(xfmt("%s.%s", par(b), c_ident(bt->fnames[e->idx])), false);
 }
 
+/* ---- list reads inside loops ----
+   In a loop that cannot change the size or storage of a list held by a local
+   variable, `len` and `data` are copied into locals before the loop: for a
+   list of int, a store into l->data[i] could otherwise alias l->len, and the
+   C compiler would reload it at every bounds check. The loop is safe when it
+   calls no user or C function, uses no push/pop/insert/remove/clear and never
+   assigns the variable itself (stores through l[i] = v keep the storage). */
+typedef struct {
+    Local *local;
+    char *len;
+    char *data;
+} ListCache;
+
+static bool loop_resizes(Node *n) {
+    int i;
+    if (!n) {
+        return false;
+    }
+    if (n->kind == N_CALL) {
+        if (n->ck != CK_BUILTIN && n->ck != CK_METHOD_BI && n->ck != CK_VARIANT) {
+            return true;
+        }
+        if (n->ck == CK_METHOD_BI && (n->bi == BM_PUSH || n->bi == BM_POP || n->bi == BM_INSERT ||
+                                      n->bi == BM_REMOVE || n->bi == BM_CLEAR)) {
+            return true;
+        }
+    }
+    if (n->kind == N_TRY) {
+        return true;
+    }
+    if (loop_resizes(n->a) || loop_resizes(n->b) || loop_resizes(n->c) || loop_resizes(n->d)) {
+        return true;
+    }
+    for (i = 0; i < n->list.len; i++) {
+        if (loop_resizes(n->list.items[i])) {
+            return true;
+        }
+    }
+    for (i = 0; i < n->list2.len; i++) {
+        if (loop_resizes(n->list2.items[i])) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* Locals of list type read as l[i] in n, and locals assigned in n. */
+static void loop_lists(Node *n, Vec *read, Vec *assigned) {
+    int i;
+    if (!n) {
+        return;
+    }
+    if (n->kind == N_INDEX && n->a->kind == N_IDENT && n->a->rk == RK_LOCAL && n->a->local &&
+        n->a->type && n->a->type->kind == TY_LIST) {
+        bool seen = false;
+        for (i = 0; i < read->len; i++) {
+            if (read->items[i] == n->a->local) {
+                seen = true;
+            }
+        }
+        if (!seen) {
+            vec_push(read, n->a->local);
+        }
+    }
+    if (n->kind == N_ASSIGN && n->a && n->a->kind == N_IDENT && n->a->local) {
+        vec_push(assigned, n->a->local);
+    }
+    loop_lists(n->a, read, assigned);
+    loop_lists(n->b, read, assigned);
+    loop_lists(n->c, read, assigned);
+    loop_lists(n->d, read, assigned);
+    for (i = 0; i < n->list.len; i++) {
+        loop_lists(n->list.items[i], read, assigned);
+    }
+    for (i = 0; i < n->list2.len; i++) {
+        loop_lists(n->list2.items[i], read, assigned);
+    }
+}
+
+static ListCache *find_cache(G *g, Local *l) {
+    int i;
+    for (i = g->lcache.len - 1; i >= 0; i--) {
+        ListCache *c = (ListCache *)g->lcache.items[i];
+        if (c->local == l) {
+            return c;
+        }
+    }
+    return NULL;
+}
+
+/* Declares the caches for the loop (cond and body); returns how many were
+   pushed on g->lcache, to pop after the loop. */
+static int cache_loop_lists(G *g, Node *cond, Node *body) {
+    Vec read;
+    Vec assigned;
+    int i;
+    int j;
+    int pushed = 0;
+    if (loop_resizes(cond) || loop_resizes(body)) {
+        return 0;
+    }
+    memset(&read, 0, sizeof read);
+    memset(&assigned, 0, sizeof assigned);
+    loop_lists(cond, &read, &assigned);
+    loop_lists(body, &read, &assigned);
+    for (i = 0; i < read.len; i++) {
+        Local *l = (Local *)read.items[i];
+        bool reassigned = false;
+        ListCache *c;
+        for (j = 0; j < assigned.len; j++) {
+            if (assigned.items[j] == l) {
+                reassigned = true;
+            }
+        }
+        bool known = l->is_param || l->is_self;
+        for (j = 0; j < g->declared.len && !known; j++) {
+            if (g->declared.items[j] == l) {
+                known = true;
+            }
+        }
+        if (reassigned || !known || find_cache(g, l)) {
+            continue;
+        }
+        c = (ListCache *)xcalloc(1, sizeof(ListCache));
+        c->local = l;
+        c->len = tmp(g);
+        c->data = tmp(g);
+        L(g, "int64_t %s = %s->len;", c->len, l->cname);
+        L(g, "%s *%s = %s->data;", ct(l->type->elem), c->data, l->cname);
+        L(g, "(void)%s;", c->len);
+        L(g, "(void)%s;", c->data);
+        vec_push(&g->lcache, c);
+        pushed++;
+    }
+    return pushed;
+}
+
+static void uncache_loop_lists(G *g, int n) {
+    while (n-- > 0) {
+        vec_pop(&g->lcache);
+    }
+}
+
 static V gen_index(G *g, Node *e) {
     Type *bt = e->a->type;
     Node *ns[2];
@@ -1066,6 +1211,12 @@ static V gen_index(G *g, Node *e) {
     }
     if (bt == ty_str) {
         return mkv(xfmt("tz_str_byte(%s, %s, %s, %d)", out[0], out[1], F(e), e->line), false);
+    }
+    if (e->a->kind == N_IDENT && e->a->rk == RK_LOCAL) {
+        ListCache *c = find_cache(g, e->a->local);
+        if (c) {
+            return mkv(xfmt("%s[tz_index(%s, %s, %s, %d)]", c->data, out[1], c->len, F(e), e->line), false);
+        }
     }
     {
         char *l = par(out[0]);
@@ -1397,6 +1548,7 @@ static char *pat_cond(Node *p, char *s, Type *t) {
 }
 
 static void bind_local(G *g, Local *l, char *src) {
+    vec_push(&g->declared, l);
     L(g, "%s %s = %s;", ct(l->type), l->cname, src);
     if (l->nreads == 0) {
         L(g, "(void)%s;", l->cname);
@@ -1545,6 +1697,7 @@ static void gen_exprstmt(G *g, Node *e) {
 
 static void gen_decl(G *g, Local *l, Node *value) {
     Type *t = l->type;
+    vec_push(&g->declared, l);
     lv_push(g, LV_STMT);
     if (value->kind == N_LIST || value->kind == N_MAP) {
         g->hint = l->cname;
@@ -1613,6 +1766,10 @@ static void gen_assign(G *g, Node *s) {
             (void)out;
             if (bt->kind == TY_MAP) {
                 L(g, "%s_set(%s, %s, %s);", ct(bt), b, out[0], r);
+            } else if (lhs->a->kind == N_IDENT && lhs->a->rk == RK_LOCAL && !is_rc(bt->elem) &&
+                       find_cache(g, lhs->a->local)) {
+                ListCache *c = find_cache(g, lhs->a->local);
+                L(g, "%s[tz_index(%s, %s, %s, %d)] = %s;", c->data, out[0], c->len, F(lhs), lhs->line, r);
             } else {
                 L(g, "%s_set(%s, %s, %s, %s, %d);", ct(bt), b, out[0], r, F(lhs), lhs->line);
             }
@@ -1702,6 +1859,7 @@ static void gen_return(G *g, Node *s) {
 
 static void gen_while(G *g, Node *s) {
     char *c;
+    int cached = cache_loop_lists(g, s->a, s->b);
     if (try_inline(g, s->a, &c)) {
         L(g, "while (%s) {", c);
         g->ind++;
@@ -1723,12 +1881,14 @@ static void gen_while(G *g, Node *s) {
     lv_pop(g);
     g->ind--;
     L(g, "}");
+    uncache_loop_lists(g, cached);
 }
 
 static void loop_elem(G *g, Local *l, char *src) {
     if (!l) {
         return;
     }
+    vec_push(&g->declared, l);
     L(g, "%s %s = %s;", ct(l->type), l->cname, src);
     if (is_rc(l->type)) {
         L(g, "%s(%s);", rc_fn(l->type, true), l->cname);
@@ -1743,6 +1903,7 @@ static void gen_for(G *g, Node *s) {
     Type *t = it->type;
     Local *x = s->local;
     Local *k = s->local2;
+    int cached = cache_loop_lists(g, s->a, s->b);
     lv_push(g, LV_STMT);
     if (it->kind == N_RANGE) {
         Node *ns[2];
@@ -1825,6 +1986,7 @@ static void gen_for(G *g, Node *s) {
     g->ind--;
     L(g, "}");
     lv_pop(g);
+    uncache_loop_lists(g, cached);
 }
 
 static void gen_stmt(G *g, Node *s) {

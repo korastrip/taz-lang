@@ -1,0 +1,71 @@
+@imp "tz/io"
+
+// Loops that keep a list's len/data in locals, and loops that must not.
+
+fn total(a: [int]) -> int {
+  s = 0
+  i = 0
+  while (i < len(a)) {
+    s += a[i]
+    a[i] = a[i] * 2
+    i += 1
+  }
+  s
+}
+
+fn show(a: [int]) -> str {
+  out = ""
+  for (x in a) {
+    out = out + " {x}"
+  }
+  out
+}
+
+fn main() {
+  a = [1, 2, 3, 4]
+  io.print("{total(a)}{show(a)}")
+
+  // the list is declared inside the loop
+  for (k in 0..<3) {
+    b = [k, k + 1]
+    b[0] = b[1] * 10
+    io.print("{b[0]} {b[1]}")
+  }
+
+  // push inside the loop: the list grows while it is read
+  c = [1]
+  i = 0
+  while (i < 5) {
+    c.push(c[i] + 1)
+    i += 1
+  }
+  io.print("{show(c)}")
+
+  // reassigned inside the loop
+  d = [1, 2]
+  for (k in 0..<3) {
+    d[0] = d[0] + d[1]
+    d = [d[1], d[0]]
+  }
+  io.print("{show(d)}")
+
+  // lists of lists: the inner row is a loop variable
+  grid = [[1, 2], [3, 4]]
+  for (row in grid) {
+    row[0] = row[0] + row[1]
+  }
+  io.print("{show(grid[0])}{show(grid[1])}")
+
+  // nested loops reading the same list
+  e = [3, 1, 2]
+  for (x in 0..<len(e)) {
+    for (y in 0..<len(e) - 1) {
+      if (e[y] > e[y + 1]) {
+        t = e[y]
+        e[y] = e[y + 1]
+        e[y + 1] = t
+      }
+    }
+  }
+  io.print("{show(e)}")
+}

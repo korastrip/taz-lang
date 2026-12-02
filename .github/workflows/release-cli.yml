@@ -62,7 +62,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: cmd
         run: |
-          cd .taz && build.bat
+          cd .taz && call build.bat || exit /b 1
           echo %GITHUB_WORKSPACE%\.taz\build>> %GITHUB_PATH%
 
       - name: Build ${{ inputs.name }}
