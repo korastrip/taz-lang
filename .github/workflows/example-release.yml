@@ -8,6 +8,8 @@ on:
 
 jobs:
   todo:
+    permissions:
+      contents: write
     uses: ./.github/workflows/release-cli.yml
     with:
       entry: examples/cli_todo.tz
