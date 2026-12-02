@@ -1,0 +1,118 @@
+#!/usr/bin/env taz
+// A menu driven with the arrow keys, with one level of submenus. The path of
+// the choice ("Deploy > staging") is printed on stdout.
+//
+//   taz run examples/menu.tz
+//   printf '4\n1\n' | taz run examples/menu.tz      answers piped in: numbered menus
+//
+// Keys: Up/Down (or k/j) to move, Home/End, the first letter of an entry to
+// jump to it, Enter or Right to open, Left or Esc to go back, q to quit.
+@imp "tz/color"
+@imp "tz/io"
+@imp "tz/os"
+@imp "tz/string"
+@imp "tz/term"
+
+struct Entry {
+  label: str
+  help: str
+  sub: [str]  // empty: the entry is a final choice
+}
+
+fn entries() -> [Entry] {
+  [
+    Entry{label: "Build", help: "Compile the project", sub: ["debug", "release", "static"]},
+    Entry{label: "Test", help: "Run the test suite", sub: ["all", "only failed", "with coverage"]},
+    Entry{label: "Format", help: "Rewrite the sources in the standard style", sub: []},
+    Entry{label: "Deploy", help: "Ship the last build", sub: ["staging", "production"]},
+    Entry{label: "Clean", help: "Remove the build directory", sub: []},
+  ]
+}
+
+// Shows a menu; returns the index picked, -1 to go back, -2 to quit.
+fn menu(title: str, labels: [str], helps: [str]) -> int {
+  if (!term.interactive()) {
+    return match (term.select(title, labels)) {
+      ok(i) => i
+      err(e) => -2
+    }
+  }
+  screen = term.live()
+  sel = 0
+  while (true) {
+    lines = [color.paint(title, "bold", 2)]
+    for (i, l in labels) {
+      if (i == sel) {
+        lines.push(color.paint("❯ {l}", "bold cyan", 2))
+      } else {
+        lines.push("  {l}")
+      }
+    }
+    lines.push(color.paint(if (sel < len(helps)) { helps[sel] } else { "" }, "gray", 2))
+    lines.push(color.paint("↑↓ move · enter open · ← back · q quit", "gray", 2))
+    screen.draw(string.join(lines, "\n"))
+
+    k = term.readkey().or("q")
+    if (k == "enter" || k == "right") {
+      screen.clear()
+      return sel
+    } else if (k == "left" || k == "esc" || k == "backspace") {
+      screen.clear()
+      return -1
+    } else if (k == "q" || k == "ctrl-c") {
+      screen.clear()
+      return -2
+    } else if (k == "up" || k == "k") {
+      sel = (sel + len(labels) - 1) % len(labels)
+    } else if (k == "down" || k == "j" || k == "tab") {
+      sel = (sel + 1) % len(labels)
+    } else if (k == "home") {
+      sel = 0
+    } else if (k == "end") {
+      sel = len(labels) - 1
+    } else if (string.count(k) == 1) {
+      // jump to the next entry starting with that letter
+      for (step in 1...len(labels)) {
+        i = (sel + step) % len(labels)
+        if (string.prefix(string.lower(labels[i]), string.lower(k))) {
+          sel = i
+          break
+        }
+      }
+    }
+  }
+  -2
+}
+
+fn main() {
+  all = entries()
+  labels: [str] = []
+  helps: [str] = []
+  for (e in all) {
+    labels.push(if (len(e.sub) > 0) { "{e.label} ▸" } else { e.label })
+    helps.push(e.help)
+  }
+  os.catchinterrupt()
+  while (true) {
+    i = menu("What do you want to do?", labels, helps)
+    if (i < 0) {
+      io.eprint(color.paint("Bye.", "gray", 2))
+      return
+    }
+    e = all[i]
+    if (len(e.sub) == 0) {
+      io.print(e.label)
+      return
+    }
+    j = menu(e.label, e.sub, [])
+    if (j == -2) {
+      return
+    }
+    if (j >= 0) {
+      io.eprint("{color.paint("✓", "green", 2)} {e.label} › {color.paint(e.sub[j], "cyan", 2)}")
+      io.print("{e.label} > {e.sub[j]}")
+      return
+    }
+    // j == -1: back to the main menu
+  }
+}

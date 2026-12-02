@@ -66,6 +66,23 @@ bool tz_pf_set_echo(bool on);        /* echo of typed characters on stdin; false
 void tz_pf_catch_interrupt(void);    /* Ctrl-C sets a flag instead of killing the process */
 bool tz_pf_interrupted(void);        /* true once Ctrl-C was pressed after tz_pf_catch_interrupt */
 bool tz_pf_read_stdin(tz_str *out, tz_str *err);
+int64_t tz_pf_term_height(void);     /* rows of the terminal on stdout or stderr, 0 if unknown */
+
+/* Single keys (tz/term readkey). Raw input turns off line editing and echo on
+   a stdin terminal (Ctrl-C still interrupts); it stays on until turned off,
+   until a line is read (tz_pf_read_line, tz_pf_read_stdin, tz_pf_set_echo),
+   or until the process exits, a fatal signal or a panic included. Returns
+   false if stdin is not a terminal. */
+bool tz_pf_raw_input(bool on);
+/* Next byte of stdin: 0..255, -1 at end of input, -2 if nothing arrived within
+   timeout_ms (only on a terminal; elsewhere it waits). timeout_ms < 0 waits.
+   A Windows console delivers keys as UTF-8 and VT sequences (ESC [ A...).
+   Returns 3 (Ctrl-C) when a read is cut by a Ctrl-C after
+   tz_pf_catch_interrupt. */
+int tz_pf_read_byte(int64_t timeout_ms);
+/* Hides or shows the cursor of the stderr terminal; a hidden cursor is shown
+   again when the process exits. */
+void tz_pf_cursor(bool visible);
 
 /* Portable helpers shared by the platform files and tz_<mod>.c files. */
 static inline bool tz_pf_has_nul(tz_str s) {

@@ -1,0 +1,126 @@
+#!/usr/bin/env taz
+// A form with validation: each answer is checked and asked again until it is
+// right, the password is typed twice, then a summary table and a final
+// confirmation. Flags fill fields in advance (they are then not asked).
+//
+//   taz run examples/form.tz
+//   taz run examples/form.tz --name Ada --port 9000 --yes
+//   printf 'Ada\nada@example.com\n\nsecret123\nsecret123\n2\ny\n' | taz run examples/form.tz
+//
+// When the input ends before the form is complete, it stops with an error
+// instead of asking forever.
+@imp "tz/cli"
+@imp "tz/color"
+@imp "tz/io"
+@imp "tz/string"
+@imp "tz/term"
+
+// What is wrong with an answer, or "" when it is fine.
+fn check(field: str, v: str) -> str {
+  if (field == "name") {
+    if (string.count(v) < 2) {
+      return "at least 2 characters"
+    }
+  } else if (field == "email") {
+    match (string.find(v, "@")) {
+      none => return "an email address looks like name@example.com"
+      at => {
+        if (at == 0 || !string.in(v.slice(at, len(v)), ".") || string.in(v, " ")) {
+          return "an email address looks like name@example.com"
+        }
+      }
+    }
+  } else if (field == "port") {
+    match (string.parseint(v)) {
+      ok(n) => {
+        if (n < 1 || n > 65535) {
+          return "a port is between 1 and 65535"
+        }
+      }
+      err(e) => return "a port is a number"
+    }
+  } else if (field == "password") {
+    if (string.count(v) < 8) {
+      return "at least 8 characters"
+    }
+  }
+  ""
+}
+
+// Asks until the answer passes check(field); def answers an empty line.
+fn ask(question: str, field: str, def: str) -> str! {
+  prompt = if (def == "") { "{question}: " } else { "{question} {color.gray("[" + def + "]")}: " }
+  while (true) {
+    match (io.input(prompt)) {
+      none => return err("{question}: no answer (end of input)")
+      line => {
+        a = string.trim(line)
+        a = if (a == "") { def } else { a }
+        problem = check(field, a)
+        if (problem == "") {
+          return a
+        }
+        io.print(color.red("  ✗ {problem}"))
+      }
+    }
+  }
+  ""
+}
+
+// A password typed twice without being shown, three tries at most.
+fn password() -> str! {
+  for (attempt in 0..<3) {
+    p = try term.password("Password")
+    problem = check("password", p)
+    if (problem != "") {
+      io.print(color.red("  ✗ {problem}"))
+      continue
+    }
+    if ((try term.password("Again")) == p) {
+      return p
+    }
+    io.print(color.red("  ✗ the two passwords differ"))
+  }
+  err("password: too many tries")
+}
+
+fn main() -> void! {
+  app = cli.app("form", "Create an account (a demo of validated questions)")
+  app.str("name", "n", "", "Your name")
+  app.str("email", "e", "", "Email address")
+  app.int("port", "p", 0, "Port of the local server")
+  app.bool("yes", "y", "Do not ask for confirmation")
+  m = app.run()
+
+  // flags are checked like answers, before anything is asked
+  given = [["name", m.str("name")], ["email", m.str("email")], ["port", if (m.has("port")) { str(m.int("port")) } else { "" }]]
+  for (g in given) {
+    problem = if (g[1] == "") { "" } else { check(g[0], g[1]) }
+    if (problem != "") {
+      return err("--{g[0]}: {problem}")
+    }
+  }
+
+  io.print(color.bold("Create an account"))
+  name = if (given[0][1] != "") { given[0][1] } else { try ask("Name", "name", "") }
+  email = if (given[1][1] != "") { given[1][1] } else { try ask("Email", "email", "") }
+  port = if (given[2][1] != "") { given[2][1] } else { try ask("Port", "port", "8080") }
+  pw = try password()
+  plans = ["Free", "Team", "Enterprise"]
+  plan = try term.select("Plan", plans)
+
+  io.print("")
+  io.print(term.table(["FIELD", "VALUE"], [
+    ["name", color.cyan(name)],
+    ["email", email],
+    ["port", port],
+    ["password", string.repeat("•", string.count(pw))],
+    ["plan", color.bold(plans[plan])],
+  ]))
+  io.print("")
+  if (m.bool("yes") || term.confirm("Create this account?", true)) {
+    io.print("{color.green("✓")} Account created for {color.bold(name)} {color.gray("(demo: nothing was sent)")}")
+  } else {
+    io.print(color.yellow("Cancelled."))
+  }
+}

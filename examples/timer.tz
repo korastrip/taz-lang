@@ -1,0 +1,90 @@
+#!/usr/bin/env taz
+// A stopwatch that refreshes ten times a second and still answers keys at
+// once: term.pollkey waits for a key at most 100 ms, which is also the
+// refresh rate. Shows the wall clock, a spinner, the elapsed time and laps.
+//
+//   taz run examples/timer.tz
+//
+// Keys: Space pause/resume, l lap, r reset, q (or Esc, Ctrl-C) quit. The laps
+// are printed on stdout when it ends. It needs a terminal: without one it
+// says so and stops.
+@imp "tz/color"
+@imp "tz/io"
+@imp "tz/os"
+@imp "tz/string"
+@imp "tz/term"
+@imp "tz/time"
+
+let frames = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+
+// 83450 ms -> "01:23.45"
+fn clock(ms: int) -> str {
+  m = string.padleft(str(ms / 60000), 2, "0")
+  s = string.padleft(str(ms / 1000 % 60), 2, "0")
+  cs = string.padleft(str(ms / 10 % 100), 2, "0")
+  "{m}:{s}.{cs}"
+}
+
+fn render(elapsed: int, running: bool, laps: [int], frame: int) -> str {
+  spin = string.chars(frames)
+  state = if (running) {
+    color.paint(spin[frame % len(spin)] + " running", "green", 2)
+  } else {
+    color.paint("‖ paused", "yellow", 2)
+  }
+  now = time.now().format("%H:%M:%S")
+  lines = [
+    "{color.paint("stopwatch", "bold", 2)}  {state}  {color.paint(now, "gray", 2)}",
+    "",
+    "  " + color.paint(clock(elapsed), "bold cyan", 2),
+    "",
+  ]
+  // the last five laps, with the time each one took
+  first = if (len(laps) > 5) { len(laps) - 5 } else { 0 }
+  for (i in first..<len(laps)) {
+    prev = if (i > 0) { laps[i - 1] } else { 0 }
+    lines.push("  lap {string.padleft(str(i + 1), 2, " ")}  {clock(laps[i])}  {color.paint("+" + clock(laps[i] - prev), "gray", 2)}")
+  }
+  lines.push(color.paint("space pause · l lap · r reset · q quit", "gray", 2))
+  string.join(lines, "\n")
+}
+
+fn main() {
+  if (!term.interactive()) {
+    io.eprint("timer: needs a terminal (run it without redirections)")
+    return
+  }
+  os.catchinterrupt()
+  screen = term.live()
+  base = 0       // time counted before the last resume
+  since = time.ms()
+  running = true
+  laps: [int] = []
+  frame = 0
+  while (true) {
+    elapsed = if (running) { base + time.ms() - since } else { base }
+    screen.draw(render(elapsed, running, laps, frame))
+    frame += 1
+    k = term.pollkey(100).or("")
+    if (k == "q" || k == "esc" || k == "ctrl-c") {
+      break
+    } else if (k == " ") {
+      if (running) {
+        base = elapsed
+      } else {
+        since = time.ms()
+      }
+      running = !running
+    } else if (k == "l" && elapsed > 0) {
+      laps.push(elapsed)
+    } else if (k == "r") {
+      base = 0
+      since = time.ms()
+      laps = []
+    }
+  }
+  screen.done()
+  for (i, l in laps) {
+    io.print("lap {i + 1}: {clock(l)}")
+  }
+}

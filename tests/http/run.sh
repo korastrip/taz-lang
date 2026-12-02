@@ -21,8 +21,13 @@ python3 "$DIR/server.py" >"$TMP/port" &
 SRV=$!
 trap 'kill $SRV 2>/dev/null; wait $SRV 2>/dev/null; rm -rf "$TMP"' EXIT
 i=0
-while [ ! -s "$TMP/port" ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
+# python3 can take several seconds to start on a cold CI runner
+while [ ! -s "$TMP/port" ] && [ $i -lt 300 ]; do sleep 0.1; i=$((i + 1)); done
 PORT=$(head -n 1 "$TMP/port")
+if [ -z "$PORT" ]; then
+    echo "FAIL http/client (the test server did not start within 30 s)"
+    exit 1
+fi
 if "$TAZ" run "$DIR/client.tz" "$PORT" 2>&1 | sed -e "s/127.0.0.1:$PORT/127.0.0.1:PORT/g" -e 's/: error \(.*\) (.*)$/: error \1/'  >"$TMP/out" &&
     cmp -s "$DIR/client.expected" "$TMP/out"; then
     echo "PASS http/client"

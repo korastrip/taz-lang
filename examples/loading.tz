@@ -1,0 +1,144 @@
+#!/usr/bin/env taz
+// Loading indicators: a spinner, several progress bars redrawn together, a
+// single progress bar and colored status lines. The work is simulated with
+// sleeps.
+//
+//   taz run examples/loading.tz
+//   taz run examples/loading.tz > log.txt     only the status lines, no animation
+//
+// Spinners and bars are drawn on stderr and only when it is a terminal; the
+// status lines go to stdout, so redirected output stays clean.
+@imp "tz/chaos"
+@imp "tz/color"
+@imp "tz/io"
+@imp "tz/string"
+@imp "tz/term"
+@imp "tz/time"
+
+// A download in progress: its size and how much has arrived, in KB.
+struct Download {
+  name: str
+  size: int
+  done: int
+}
+
+let frames = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+
+// Waits only when someone is watching: without a terminal there is nothing
+// to animate, so the program runs at full speed.
+fn pause(ms: int) {
+  if (term.tty(2)) {
+    time.sleep(ms)
+  }
+}
+
+fn mb(kb: int) -> str {
+  "{kb / 1024}.{kb % 1024 * 10 / 1024} MB"
+}
+
+// A bar of width cells, filled for done/total: ████████░░░░
+fn bar(done: int, total: int, width: int) -> str {
+  fill = if (total > 0) { width * done / total } else { 0 }
+  color.paint(string.repeat("█", fill), "green", 2) + color.paint(string.repeat("░", width - fill), "gray", 2)
+}
+
+// One line per download; finished ones get a check mark.
+fn render(downloads: [Download], frame: int) -> str {
+  spin = string.chars(frames)
+  width = 0
+  for (d in downloads) {
+    if (string.count(d.name) > width) {
+      width = string.count(d.name)
+    }
+  }
+  // the bars take what the terminal width leaves
+  barw = term.width() - width - 30
+  if (barw > 30) {
+    barw = 30
+  }
+  if (barw < 8) {
+    barw = 8
+  }
+  lines: [str] = []
+  for (d in downloads) {
+    name = string.padright(d.name, width, " ")
+    if (d.done >= d.size) {
+      lines.push("{color.paint("✓", "green", 2)} {name}  {color.paint(mb(d.size), "gray", 2)}")
+    } else {
+      s = color.paint(spin[frame % len(spin)], "cyan", 2)
+      pct = string.padleft(str(d.done * 100 / d.size), 3, " ")
+      lines.push("{s} {name}  {bar(d.done, d.size, barw)} {pct}%  {mb(d.done)} / {mb(d.size)}")
+    }
+  }
+  string.join(lines, "\n")
+}
+
+fn main() {
+  start = time.ms()
+  ok = color.green("✓")
+
+  // 1. A spinner, for work whose length is unknown.
+  s = term.spinner("Resolving dependencies")
+  for (i in 0..<25) {
+    pause(50)
+    s.tick()
+  }
+  s.done("4 packages to download")
+  io.print("{ok} Resolved dependencies")
+
+  // 2. Several downloads at once: a live block redrawn on every step.
+  downloads = [
+    Download{name: "tz-runtime", size: 2400, done: 0},
+    Download{name: "tz-json", size: 900, done: 0},
+    Download{name: "sqlite-amalgamation", size: 8600, done: 0},
+    Download{name: "libcurl", size: 4100, done: 0},
+  ]
+  screen = term.live()
+  frame = 0
+  while (true) {
+    left = 0
+    for (i in 0..<len(downloads)) {
+      d = downloads[i]
+      if (d.done < d.size) {
+        // each download gets a random share of the bandwidth
+        d.done += chaos.int(60...300)
+        if (d.done > d.size) {
+          d.done = d.size
+        }
+        downloads[i] = d
+      }
+      if (d.done < d.size) {
+        left += 1
+      }
+    }
+    screen.draw(render(downloads, frame))
+    frame += 1
+    if (left == 0) {
+      break
+    }
+    pause(40)
+  }
+  screen.done()
+  total = 0
+  for (d in downloads) {
+    total += d.size
+  }
+  io.print("{ok} Downloaded {len(downloads)} packages ({mb(total)})")
+
+  // 3. One progress bar with a known number of steps (from tz/term).
+  files = 120
+  p = term.progress("Installing", files)
+  for (i in 0..<files) {
+    pause(12)
+    p.add(1)
+  }
+  p.finish()
+  io.print("{ok} Installed {files} files")
+
+  // 4. Status lines: colors for success, warning and failure.
+  io.print("{ok} Compiled 12 modules")
+  io.print("{color.yellow("!")} 2 warnings {color.gray("(unused variable in tz-json)")}")
+  io.print("{color.red("✗")} Self-test skipped {color.gray("(no network)")}")
+  secs = time.ms() - start
+  io.print(color.bold("Done in {secs / 1000}.{string.padleft(str(secs % 1000 / 10), 2, "0")}s"))
+}

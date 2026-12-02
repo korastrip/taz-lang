@@ -1,0 +1,200 @@
+#!/usr/bin/env taz
+// A file picker: browse directories with the arrow keys, type to filter the
+// current one, Enter on a file prints its path on stdout.
+//
+//   taz run examples/files.tz                 start in the current directory
+//   taz run examples/files.tz ~/projects
+//   vim "$(taz run examples/files.tz)"        open what you pick
+//   taz run examples/files.tz < /dev/null     not a terminal: list the directory
+//
+// Keys: Up/Down, PageUp/PageDown, Enter or Right to open a directory or pick a
+// file, Left to go to the parent, letters to filter (Backspace erases), Tab
+// shows hidden files, Esc quits.
+@imp "tz/cli"
+@imp "tz/color"
+@imp "tz/fs"
+@imp "tz/io"
+@imp "tz/os"
+@imp "tz/string"
+@imp "tz/term"
+
+// A directory entry: its name and whether it is a directory.
+struct Item {
+  name: str
+  dir: bool
+}
+
+// Directories first, then files, each group sorted by name (fs.list sorts).
+fn load(path: str, hidden: bool) -> [Item]! {
+  dirs: [Item] = []
+  files: [Item] = []
+  for (name in try fs.list(path)) {
+    if (!hidden && string.prefix(name, ".")) {
+      continue
+    }
+    if (fs.isdir(fs.join(path, name))) {
+      dirs.push(Item{name: name, dir: true})
+    } else {
+      files.push(Item{name: name, dir: false})
+    }
+  }
+  for (f in files) {
+    dirs.push(f)
+  }
+  dirs
+}
+
+// The entries whose name contains the filter (any case).
+fn filter(items: [Item], text: str) -> [Item] {
+  if (text == "") {
+    return items
+  }
+  out: [Item] = []
+  for (it in items) {
+    if (string.in(string.lower(it.name), string.lower(text))) {
+      out.push(it)
+    }
+  }
+  out
+}
+
+// Files are colored by kind, like ls does.
+fn paint(it: Item) -> str {
+  if (it.dir) {
+    return color.paint(it.name + "/", "bold blue", 2)
+  }
+  ext = fs.ext(it.name)
+  if (ext == ".tz" || ext == ".c" || ext == ".h") {
+    return color.paint(it.name, "green", 2)
+  }
+  if (ext == ".md" || ext == ".txt") {
+    return color.paint(it.name, "yellow", 2)
+  }
+  it.name
+}
+
+// "/a/b/../c" without the ".." and "." parts ("C:\a\.." becomes "C:/" on Windows).
+fn clean(path: str) -> str {
+  drive = ""
+  parts: [str] = []
+  for (p in string.split(string.replace(path, "\\", "/"), "/")) {
+    if (drive == "" && len(parts) == 0 && string.suffix(p, ":")) {
+      drive = p
+      continue
+    }
+    if (p == "" || p == ".") {
+      continue
+    }
+    if (p == "..") {
+      if (len(parts) > 0) {
+        parts.pop()
+      }
+      continue
+    }
+    parts.push(p)
+  }
+  drive + "/" + string.join(parts, "/")
+}
+
+fn main() -> void! {
+  app = cli.app("files", "Pick a file by browsing directories")
+  app.optarg("dir", "Directory to start in (default: the current one)")
+  m = app.run()
+  start = if (m.pos("dir") == "") { "." } else { m.pos("dir") }
+  if (!fs.isdir(start)) {
+    return err("not a directory: {start}")
+  }
+
+  if (!term.interactive()) {
+    for (it in try load(start, false)) {
+      io.print(if (it.dir) { it.name + "/" } else { it.name })
+    }
+    return
+  }
+
+  // Work with an absolute path so that ".." always has somewhere to go.
+  absolute = string.prefix(start, "/") || string.in(start, ":")
+  path = if (absolute) { clean(start) } else { clean(fs.join(try os.cwd(), start)) }
+  hidden = false
+  text = ""
+  sel = 0
+  top = 0
+  rows = term.height() - 4
+  rows = if (rows > 15) { 15 } else if (rows < 3) { 3 } else { rows }
+  problem = ""
+  items = try load(path, hidden)
+  os.catchinterrupt()
+  screen = term.live()
+  while (true) {
+    shown = filter(items, text)
+    sel = if (sel >= len(shown)) { len(shown) - 1 } else { sel }
+    sel = if (sel < 0) { 0 } else { sel }
+    top = if (sel < top) { sel } else if (sel >= top + rows) { sel - rows + 1 } else { top }
+
+    lines = ["{color.paint(path, "bold", 2)}  {color.paint("filter: ", "gray", 2)}{text}"]
+    if (problem != "") {
+      lines.push(color.paint(problem, "red", 2))
+    }
+    if (len(shown) == 0) {
+      lines.push(color.paint("  (empty)", "gray", 2))
+    }
+    for (i in top..<top + rows) {
+      if (i >= len(shown)) {
+        break
+      }
+      pointer = if (i == sel) { color.paint("❯ ", "cyan", 2) } else { "  " }
+      lines.push(pointer + paint(shown[i]))
+    }
+    lines.push(color.paint("{len(shown)} entries · enter open · ← parent · tab hidden · esc quit", "gray", 2))
+    screen.draw(string.join(lines, "\n"))
+
+    k = term.readkey().or("esc")
+    problem = ""
+    next = ""  // a directory to open
+    if (k == "esc" || k == "ctrl-c") {
+      screen.clear()
+      os.exit(130)
+    } else if (k == "up") {
+      sel -= 1
+    } else if (k == "down") {
+      sel += 1
+    } else if (k == "pageup") {
+      sel -= rows
+    } else if (k == "pagedown") {
+      sel += rows
+    } else if (k == "tab") {
+      hidden = !hidden
+      items = load(path, hidden).or(items)
+    } else if (k == "left" || (k == "backspace" && text == "")) {
+      next = clean(path + "/..")
+    } else if (k == "backspace") {
+      cs = string.chars(text)
+      text = string.join(cs.slice(0, len(cs) - 1), "")
+    } else if ((k == "enter" || k == "right") && len(shown) > 0) {
+      it = shown[sel]
+      full = clean(fs.join(path, it.name))
+      if (it.dir) {
+        next = full
+      } else if (k == "enter") {
+        screen.clear()
+        io.print(full)
+        return
+      }
+    } else if (string.count(k) == 1) {
+      text += k
+      sel = 0
+    }
+    if (next != "") {
+      match (load(next, hidden)) {
+        ok(l) => {
+          items = l
+          path = next
+          text = ""
+          sel = 0
+          top = 0
+        }
+        err(e) => problem = e
+      }
+    }
+  }
+}

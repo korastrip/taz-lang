@@ -7,10 +7,13 @@
 //   io.print(term.table(["NAME", "SIZE"], rows))
 //   p = term.progress("Downloading", 120)
 //   p.add(1) ... p.finish()
+//   k = term.readkey()                  // "a", "up", "enter", "ctrl-a"... none at the end
+//   screen = term.live()
+//   screen.draw("line 1\nline 2")      // redrawn in place on each call
 //
 // Questions read stdin line by line, so they also work when answers are piped
-// in. Progress bars and spinners are drawn on stderr, and only when it is a
-// terminal: redirected output stays clean.
+// in. Progress bars, spinners and live screens are drawn on stderr, and only
+// when it is a terminal: redirected output stays clean.
 @imp "tz/color"
 @imp "tz/io"
 @imp "tz/string"
@@ -19,7 +22,14 @@
 pub extern fn tty(stream: int) -> bool
 // Width of the terminal in columns ($COLUMNS, then 80, when it is unknown).
 pub extern fn width() -> int
+// Height of the terminal in rows ($LINES, then 24, when it is unknown).
+pub extern fn height() -> int
+// true when a person can answer key by key: stdin is a terminal and stderr
+// understands cursor movements (what readkey and live need to look right).
+pub extern fn interactive() -> bool
 extern fn echo(on: bool) -> bool
+extern fn cursor(visible: bool)
+extern fn screen() -> bool
 
 // ---------------------------------------------------------------- questions
 
@@ -126,8 +136,8 @@ fn newline() {
 
 // ---------------------------------------------------------------- tables
 
-// Columns aligned on their widest cell (colors and UTF-8 are measured by
-// what shows on screen); the header is bold when colors are on. The last
+// Columns aligned on their widest cell (colors, UTF-8 and wide characters are
+// measured by what shows on screen); the header is bold when colors are on. The last
 // column is not padded.
 pub fn table(header: [str], rows: [[str]]) -> str {
   all: [[str]] = []
@@ -140,7 +150,7 @@ pub fn table(header: [str], rows: [[str]]) -> str {
   widths: [int] = []
   for (r in all) {
     for (i, cell in r) {
-      w = color.width(cell)
+      w = cells(cell)
       if (i >= len(widths)) {
         widths.push(w)
       } else if (w > widths[i]) {
@@ -150,18 +160,18 @@ pub fn table(header: [str], rows: [[str]]) -> str {
   }
   out: [str] = []
   for (k, r in all) {
-    cells: [str] = []
+    line: [str] = []
     for (i, cell in r) {
       c = cell
       if (i < len(r) - 1) {
-        c = c + string.repeat(" ", widths[i] - color.width(cell))
+        c = c + string.repeat(" ", widths[i] - cells(cell))
       }
       if (k == 0 && len(header) > 0) {
         c = color.bold(c)
       }
-      cells.push(c)
+      line.push(c)
     }
-    out.push(string.trimright(string.join(cells, "  ")))
+    out.push(string.trimright(string.join(line, "  ")))
   }
   string.join(out, "\n")
 }
@@ -231,10 +241,15 @@ fn Progress.draw(self) {
   redraw(line, self.state)
 }
 
-// Rewrites the current stderr line, clearing what the previous one left.
-fn redraw(line: str, state: [int]) {
-  w = color.width(line)
-  pad = if (state[2] > w) { string.repeat(" ", state[2] - w) } else { "" }
+// Rewrites the current stderr line, clearing what the previous one left. The
+// line is cut to the terminal width: a line that wrapped could not be
+// rewritten in place.
+fn redraw(text: str, state: [int]) {
+  room = width() - 1
+  line = fit(text, room)
+  w = cells(line)
+  blank = if (state[2] > room) { room - w } else { state[2] - w }
+  pad = if (blank > 0) { string.repeat(" ", blank) } else { "" }
   state[2] = w
   io.ewrite("\r{line}{pad}")
 }
@@ -268,4 +283,185 @@ pub fn Spinner.done(self, message: str) {
   }
   redraw("{color.paint("ok", "green", 2)} {message}", self.state)
   io.ewrite("\n")
+}
+
+// ---------------------------------------------------------------- keys
+
+// One key, as soon as it is pressed (no Enter, nothing echoed): the character
+// typed ("a", "É", " ") or the name of the key: "enter", "tab", "shift-tab",
+// "backspace", "delete", "insert", "esc", "up", "down", "left", "right",
+// "home", "end", "pageup", "pagedown", "ctrl-a" ... "ctrl-z". none at the end
+// of input.
+//
+// The terminal stays in key-by-key mode until the next line is read (input,
+// ask...) or the program ends, however it ends. Ctrl-C still interrupts the
+// program; after os.catchinterrupt() it is returned as "ctrl-c" instead.
+// When stdin is not a terminal, the bytes piped in are decoded the same way
+// ("\n" is "enter", "\u{1b}[A" is "up"), so key-driven programs can be tested.
+pub extern fn readkey() -> str?
+
+// Like readkey, but waits at most ms milliseconds: none when no key came in
+// time (and, after waiting, at the end of input). For screens that refresh
+// on their own and still react to keys:
+//   while (true) { draw(); if (term.pollkey(200).or("") == "q") { break } }
+pub extern fn pollkey(ms: int) -> str?
+
+// ---------------------------------------------------------------- live screens
+
+// A block of lines on stderr that each draw() replaces in place: for search
+// boxes, menus, dashboards, several progress bars at once. Each line is cut
+// to the width of the terminal and the block to its height, so nothing wraps
+// or scrolls (either would leave copies of the block behind). The cursor is
+// hidden while the block is shown. Nothing is drawn when stderr is not a
+// terminal.
+pub struct Live {
+  state: [int]   // lines drawn last time, 1 while shown, terminal width then
+  widths: [int]  // columns taken by each line drawn last time
+}
+
+pub fn live() -> Live {
+  Live{state: [0, 0, 0], widths: []}
+}
+
+pub fn Live.draw(self, text: str) {
+  if (!screen()) {
+    return
+  }
+  if (self.state[1] == 0) {
+    cursor(false)
+    self.state[1] = 1
+  }
+  cols = width()
+  out = self.home(cols)
+  lines = string.split(text, "\n")
+  rows = height() - 1
+  if (rows >= 1 && len(lines) > rows) {
+    lines = lines.slice(0, rows)
+  }
+  self.widths.clear()
+  for (i, line in lines) {
+    if (i > 0) {
+      out += "\n"
+    }
+    // the last column stays free: writing there makes some terminals wrap
+    l = fit(line, cols - 1)
+    self.widths.push(cells(l))
+    out += l + "\u{1b}[K"
+  }
+  self.state[0] = len(lines)
+  self.state[2] = cols
+  io.ewrite(out + "\u{1b}[J")
+}
+
+// Erases the block; what is printed next goes where it was.
+pub fn Live.clear(self) {
+  if (!screen() || self.state[1] == 0) {
+    return
+  }
+  io.ewrite(self.home(width()) + "\u{1b}[J")
+  self.state[0] = 0
+  self.state[1] = 0
+  self.widths.clear()
+  cursor(true)
+}
+
+// Leaves the last drawing on screen and moves below it.
+pub fn Live.done(self) {
+  if (!screen() || self.state[1] == 0) {
+    return
+  }
+  io.ewrite("\n")
+  self.state[0] = 0
+  self.state[1] = 0
+  self.widths.clear()
+  cursor(true)
+}
+
+// Moves the cursor to the first column of the block's first row. When the
+// terminal got narrower since the last drawing, it has rewrapped the lines
+// that no longer fit (Terminal.app, iTerm2, VTE, Windows Terminal all do):
+// count the rows they take now.
+fn Live.home(self, cols: int) -> str {
+  up = self.state[0] - 1
+  if (cols < self.state[2] && cols > 0) {
+    up = -1
+    for (w in self.widths) {
+      up += if (w <= cols) { 1 } else { (w + cols - 1) / cols }
+    }
+  }
+  if (up > 0) {
+    return "\u{1b}[{up}A\r"
+  }
+  "\r"
+}
+
+// Columns a character takes in a terminal: 2 for the wide ones (CJK, Hangul,
+// fullwidth forms, most emoji), 0 for combining marks, 1 otherwise.
+fn charwidth(c: int) -> int {
+  if ((c >= 0x300 && c < 0x370) || (c >= 0x200B && c <= 0x200F) || c == 0xFE0F) {
+    return 0
+  }
+  if ((c >= 0x1100 && c <= 0x115F) || (c >= 0x2E80 && c <= 0xA4CF && c != 0x303F) ||
+      (c >= 0xAC00 && c <= 0xD7A3) || (c >= 0xF900 && c <= 0xFAFF) ||
+      (c >= 0xFE30 && c <= 0xFE4F) || (c >= 0xFF00 && c <= 0xFF60) ||
+      (c >= 0xFFE0 && c <= 0xFFE6) || (c >= 0x1F300 && c <= 0x1F64F) ||
+      (c >= 0x1F900 && c <= 0x1F9FF) || (c >= 0x20000 && c <= 0x3FFFD)) {
+    return 2
+  }
+  1
+}
+
+// Columns s takes on screen, escape sequences not counted.
+fn cells(s: str) -> int {
+  n = 0
+  for (c in string.codes(color.strip(s))) {
+    n += charwidth(c)
+  }
+  n
+}
+
+// The code point of the UTF-8 character starting at byte i, and its length.
+fn decode(s: str, i: int) -> [int] {
+  b = s[i]
+  n = if (b < 0xC0) { 1 } else if (b < 0xE0) { 2 } else if (b < 0xF0) { 3 } else { 4 }
+  c = if (n == 1) { b } else if (n == 2) { b & 0x1F } else if (n == 3) { b & 0x0F } else { b & 0x07 }
+  k = 1
+  while (k < n) {
+    if (i + k >= len(s) || s[i + k] < 0x80 || s[i + k] >= 0xC0) {
+      return [0xFFFD, k]  // invalid: count what was read as one character
+    }
+    c = c * 64 + (s[i + k] & 0x3F)
+    k += 1
+  }
+  [c, n]
+}
+
+// s cut to n columns on screen, escape sequences kept (and closed if cut).
+fn fit(s: str, n: int) -> str {
+  if (string.count(color.strip(s)) * 2 <= n || cells(s) <= n) {
+    return s
+  }
+  i = 0
+  shown = 0
+  while (i < len(s)) {
+    if (s[i] == 27 && i + 1 < len(s) && s[i + 1] == 91) {
+      j = i + 2
+      while (j < len(s) && (s[j] < 64 || s[j] > 126)) {
+        j += 1
+      }
+      i = j + 1
+      continue
+    }
+    ch = decode(s, i)
+    w = charwidth(ch[0])
+    if (shown + w > n) {
+      break
+    }
+    shown += w
+    i += ch[1]
+  }
+  if (i > len(s)) {
+    i = len(s)
+  }
+  s.slice(0, i) + "\u{1b}[0m"
 }

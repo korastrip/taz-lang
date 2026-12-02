@@ -1,0 +1,163 @@
+#!/usr/bin/env taz
+// Questions for an interactive tool: a "new project" wizard that asks a few
+// things, then shows a summary table. Nothing is written to disk.
+//
+//   taz run examples/prompts.tz
+//   printf 'demo\n2\ntests,ci\nsecret\ny\n' | taz run examples/prompts.tz
+//
+// In a terminal, the menus are driven with the arrow keys (term.readkey and
+// term.live); when the answers are piped in, the same questions fall back to
+// the line-based ones of tz/term, so scripts and tests can answer them.
+@imp "tz/color"
+@imp "tz/io"
+@imp "tz/string"
+@imp "tz/term"
+
+// "? question" in the style of the menus below.
+fn title(question: str, hint: str) -> str {
+  "{color.paint("?", "bold green", 2)} {color.paint(question, "bold", 2)} {color.paint(hint, "gray", 2)}"
+}
+
+// Replaces a finished menu with one line: the question and its answer.
+fn answered(screen: term.Live, question: str, answer: str) {
+  screen.draw("{color.paint("✓", "green", 2)} {color.paint(question, "bold", 2)} {color.paint(answer, "cyan", 2)}")
+  screen.done()
+}
+
+// One choice among items, with the arrow keys (or the numbers 1-9).
+fn choose(question: str, items: [str], def: int) -> int {
+  if (!term.interactive()) {
+    return term.select(question, items).or(def)
+  }
+  screen = term.live()
+  sel = def
+  while (true) {
+    lines = [title(question, "(↑↓ and enter)")]
+    for (i, it in items) {
+      if (i == sel) {
+        lines.push(color.paint("❯ {it}", "cyan", 2))
+      } else {
+        lines.push("  {it}")
+      }
+    }
+    screen.draw(string.join(lines, "\n"))
+    k = term.readkey().or("enter")
+    if (k == "enter") {
+      break
+    } else if (k == "up" || k == "k") {
+      sel = (sel + len(items) - 1) % len(items)
+    } else if (k == "down" || k == "j" || k == "tab") {
+      sel = (sel + 1) % len(items)
+    } else {
+      match (string.parseint(k)) {
+        ok(n) => {
+          if (n >= 1 && n <= len(items)) {
+            sel = n - 1
+          }
+        }
+        err(e) => {}
+      }
+    }
+  }
+  answered(screen, question, items[sel])
+  sel
+}
+
+// Any number of items: space toggles, "a" toggles all, enter confirms.
+fn checklist(question: str, items: [str], def: [bool]) -> [bool] {
+  on: [bool] = []
+  for (d in def) {
+    on.push(d)
+  }
+  if (!term.interactive()) {
+    // piped answers: a comma-separated list of item names
+    current: [str] = []
+    for (i, it in items) {
+      if (on[i]) {
+        current.push(it)
+      }
+    }
+    picked = string.split(term.ask("{question} ({string.join(items, ", ")})", string.join(current, ",")), ",")
+    for (i, it in items) {
+      on[i] = false
+      for (p in picked) {
+        if (string.trim(p) == it) {
+          on[i] = true
+        }
+      }
+    }
+    return on
+  }
+  screen = term.live()
+  sel = 0
+  while (true) {
+    lines = [title(question, "(space toggles, a: all, enter)")]
+    for (i, it in items) {
+      box = if (on[i]) { color.paint("◉", "green", 2) } else { "◯" }
+      pointer = if (i == sel) { color.paint("❯", "cyan", 2) } else { " " }
+      name = if (i == sel) { color.paint(it, "cyan", 2) } else { it }
+      lines.push("{pointer} {box} {name}")
+    }
+    screen.draw(string.join(lines, "\n"))
+    k = term.readkey().or("enter")
+    if (k == "enter") {
+      break
+    } else if (k == "up" || k == "k") {
+      sel = (sel + len(items) - 1) % len(items)
+    } else if (k == "down" || k == "j" || k == "tab") {
+      sel = (sel + 1) % len(items)
+    } else if (k == " " || k == "x") {
+      on[sel] = !on[sel]
+    } else if (k == "a") {
+      all = true
+      for (b in on) {
+        all = all && b
+      }
+      for (i in 0..<len(on)) {
+        on[i] = !all
+      }
+    }
+  }
+  names: [str] = []
+  for (i, it in items) {
+    if (on[i]) {
+      names.push(it)
+    }
+  }
+  answered(screen, question, if (len(names) == 0) { "none" } else { string.join(names, ", ") })
+  on
+}
+
+fn main() {
+  io.print(color.bold("New project"))
+  io.print("")
+
+  name = term.ask("Project name", "my-cli")
+  templates = ["Command-line tool", "Library", "HTTP client", "SQLite app"]
+  template = choose("Template", templates, 0)
+  features = ["tests", "ci", "docs", "release"]
+  enabled = checklist("Features", features, [true, true, false, false])
+  token = term.password("API token (Enter for none)").or("")
+
+  rows: [[str]] = []
+  rows.push(["Name", color.cyan(name)])
+  rows.push(["Template", templates[template]])
+  chosen: [str] = []
+  for (i, f in features) {
+    if (enabled[i]) {
+      chosen.push(color.green(f))
+    }
+  }
+  rows.push(["Features", if (len(chosen) == 0) { color.gray("none") } else { string.join(chosen, ", ") }])
+  secret = if (token == "") { color.gray("none") } else { "{string.repeat("•", 8)} {color.gray("({string.count(token)} characters)")}" }
+  rows.push(["API token", secret])
+  io.print("")
+  io.print(term.table([], rows))
+  io.print("")
+
+  if (term.confirm("Create the project?", true)) {
+    io.print("{color.green("✓")} Created {color.bold(name)} {color.gray("(not really: this is a demo)")}")
+  } else {
+    io.print(color.yellow("Nothing created."))
+  }
+}

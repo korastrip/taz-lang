@@ -1,0 +1,161 @@
+#!/usr/bin/env taz
+// A log viewer: colors the level of each line, keeps only the lines you ask
+// for, highlights a search term, and can follow a file as it grows (tail -f).
+//
+//   taz run examples/logview.tz                       a built-in sample log
+//   taz run examples/logview.tz app.log --level warn  warnings and errors only
+//   taz run examples/logview.tz app.log -g timeout    lines containing "timeout"
+//   taz run examples/logview.tz app.log --follow      print new lines until Ctrl-C
+//   taz run examples/logview.tz --follow              a simulated live log
+//
+// Lines look like "2026-12-02 10:15:03 INFO  message"; other lines are shown
+// as they are. Colors are dropped when stdout is not a terminal.
+@imp "tz/chaos"
+@imp "tz/cli"
+@imp "tz/color"
+@imp "tz/fs"
+@imp "tz/io"
+@imp "tz/os"
+@imp "tz/string"
+@imp "tz/time"
+
+fn sample() -> str {
+  lines = [
+    "2026-12-02 10:15:01 INFO  server: listening on :8080",
+    "2026-12-02 10:15:02 DEBUG db: pool of 8 connections",
+    "2026-12-02 10:15:04 INFO  GET /api/users 200 12ms",
+    "2026-12-02 10:15:05 WARN  GET /api/search 200 1840ms (slow)",
+    "2026-12-02 10:15:07 INFO  POST /api/login 200 48ms",
+    "2026-12-02 10:15:09 ERROR db: timeout after 5000ms on query #4411",
+    "2026-12-02 10:15:09 WARN  retrying query #4411 (1/3)",
+    "2026-12-02 10:15:10 INFO  query #4411 ok on retry",
+    "2026-12-02 10:15:12 DEBUG cache: 412 hits, 18 misses",
+    "2026-12-02 10:15:15 ERROR GET /api/report 500 upstream timeout",
+    "2026-12-02 10:15:16 INFO  GET /health 200 1ms",
+  ]
+  string.join(lines, "\n")
+}
+
+// Rank of a level name, for --level: debug < info < warn < error.
+fn rank(level: str) -> int {
+  match (string.lower(level)) {
+    "debug" => 0
+    "info" => 1
+    "warn" | "warning" => 2
+    "error" => 3
+    _ => -1
+  }
+}
+
+fn badge(level: str) -> str {
+  padded = string.padright(level, 5, " ")
+  match (level) {
+    "ERROR" => color.style(padded, "bold red")
+    "WARN" => color.style(padded, "yellow")
+    "INFO" => color.style(padded, "green")
+    _ => color.style(padded, "gray")
+  }
+}
+
+// Every occurrence of term in s (any case) shown inverted.
+fn highlight(s: str, term: str) -> str {
+  if (term == "" || !color.enabled(1)) {
+    return s
+  }
+  low = string.lower(s)
+  t = string.lower(term)
+  out = ""
+  i = 0
+  while (true) {
+    match (string.find(low.slice(i, len(low)), t)) {
+      none => break
+      at => {
+        out += s.slice(i, i + at) + color.style(s.slice(i + at, i + at + len(t)), "bold inverse")
+        i += at + len(t)
+      }
+    }
+  }
+  out + s.slice(i, len(s))
+}
+
+struct Filter {
+  min: int    // lowest level shown
+  grep: str   // "" for every line
+  counts: [int]  // lines shown per level: debug, info, warn, error
+}
+
+// Prints the line if it passes the filter.
+fn show(line: str, f: Filter) {
+  if (f.grep != "" && !string.in(string.lower(line), string.lower(f.grep))) {
+    return
+  }
+  w = string.words(line)
+  if (len(w) < 3 || rank(w[2]) < 0) {
+    io.print(highlight(line, f.grep))
+    return
+  }
+  r = rank(w[2])
+  if (r < f.min) {
+    return
+  }
+  f.counts[r] += 1
+  // what follows the level, spaces kept
+  rest = string.trimleft(line.slice(len(w[0]) + len(w[1]) + len(w[2]) + 3, len(line)))
+  msg = highlight(rest, f.grep)
+  msg = if (r == 3) { color.red(msg) } else { msg }
+  io.print("{color.gray(w[0] + " " + w[1])} {badge(w[2])} {msg}")
+}
+
+// A made-up log line with the current time.
+fn fake() -> str {
+  levels = ["DEBUG", "INFO", "INFO", "INFO", "WARN", "ERROR"]
+  msgs = ["GET /api/users 200", "POST /api/orders 201", "cache: hit ratio 96%", "GET /api/search 200 (slow)", "db: timeout on query", "worker: job done"]
+  "{time.now().format("%F %T")} {chaos.pick(levels)} {chaos.pick(msgs)}"
+}
+
+fn main() -> void! {
+  app = cli.app("logview", "Color, filter and follow a log file")
+  app.optarg("file", "Log file (default: a built-in sample)")
+  app.str("level", "l", "debug", "Lowest level shown: debug, info, warn or error")
+  app.str("grep", "g", "", "Only lines containing this text (any case)")
+  app.bool("follow", "f", "Keep printing lines added to the file, until Ctrl-C")
+  m = app.run()
+  min = rank(m.str("level"))
+  if (min < 0) {
+    m.fail("--level: expected debug, info, warn or error, got '{m.str("level")}'")
+  }
+  f = Filter{min: min, grep: m.str("grep"), counts: [0, 0, 0, 0]}
+  path = m.pos("file")
+
+  text = if (path == "") { sample() } else { try fs.read(path) }
+  for (line in string.lines(text)) {
+    show(line, f)
+  }
+
+  if (m.bool("follow")) {
+    // Poll for new data every half second; Ctrl-C ends the loop cleanly.
+    os.catchinterrupt()
+    io.eprint(color.paint("following, Ctrl-C to stop", "gray", 2))
+    seen = len(text)
+    while (!os.interrupted()) {
+      time.sleep(500)
+      if (path == "") {
+        show(fake(), f)
+        continue
+      }
+      now = try fs.read(path)
+      if (len(now) < seen) {
+        seen = 0  // the file was truncated or rotated: start again
+      }
+      if (len(now) > seen) {
+        for (line in string.lines(now.slice(seen, len(now)))) {
+          show(line, f)
+        }
+        seen = len(now)
+      }
+    }
+  }
+
+  c = f.counts
+  io.eprint(color.paint("{c[3]} errors, {c[2]} warnings, {c[1]} info, {c[0]} debug", "gray", 2))
+}

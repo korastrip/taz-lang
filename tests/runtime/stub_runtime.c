@@ -37,6 +37,10 @@ const char *tz_rt_argv(int64_t i) {
     return g_argv[i];
 }
 
+void tz_rt_panic_hook(void (*fn)(void)) {
+    (void)fn;
+}
+
 void tz_panic(const char *file, int64_t line, const char *msg) {
     fflush(stdout);
     fprintf(stderr, "%s:%lld: panic: %s\n", file, (long long)line, msg);

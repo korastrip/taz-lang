@@ -265,8 +265,20 @@ int64_t tz_pf_term_width(void) {
     return 0;
 }
 
+int64_t tz_pf_term_height(void) {
+    struct winsize ws;
+    if (ioctl(1, TIOCGWINSZ, &ws) == 0 && ws.ws_row > 0) {
+        return (int64_t)ws.ws_row;
+    }
+    if (ioctl(2, TIOCGWINSZ, &ws) == 0 && ws.ws_row > 0) {
+        return (int64_t)ws.ws_row;
+    }
+    return 0;
+}
+
 bool tz_pf_set_echo(bool on) {
     struct termios t;
+    tz_pf_raw_input(false);
     if (!isatty(0) || tcgetattr(0, &t) != 0) {
         return false;
     }
@@ -295,6 +307,174 @@ void tz_pf_catch_interrupt(void) {
 
 bool tz_pf_interrupted(void) {
     return pf_interrupted != 0;
+}
+
+/* ---- raw input and cursor (tz/term readkey) ----
+   The terminal state changed here is put back by pf_term_restore, which runs
+   at exit (atexit, tz_pf_exit, panics) and from the handlers of the signals
+   that would otherwise kill or stop the process with the terminal raw. Only
+   async-signal-safe calls (tcsetattr, write) are made from the handlers. */
+
+static struct termios pf_cooked;           /* stdin settings before raw input */
+static struct termios pf_rawios;           /* settings while raw */
+static volatile sig_atomic_t pf_raw = 0;   /* raw input is on */
+static volatile sig_atomic_t pf_hidden = 0; /* the cursor is hidden */
+static bool pf_hooks = false;
+
+static void pf_term_restore(void) {
+    if (pf_raw) {
+        tcsetattr(0, TCSANOW, &pf_cooked);
+    }
+    if (pf_hidden) {
+        static const char show[] = "\033[?25h";
+        ssize_t w = write(2, show, sizeof show - 1);
+        (void)w;
+    }
+}
+
+static void pf_term_reapply(void) {
+    if (pf_raw) {
+        tcsetattr(0, TCSANOW, &pf_rawios);
+    }
+    if (pf_hidden) {
+        static const char hide[] = "\033[?25l";
+        ssize_t w = write(2, hide, sizeof hide - 1);
+        (void)w;
+    }
+}
+
+static void pf_on_fatal(int sig) {
+    pf_term_restore();
+    signal(sig, SIG_DFL);
+    raise(sig);
+}
+
+static void pf_on_stop(int sig) {
+    int saved = errno;
+    sigset_t set;
+    pf_term_restore();
+    signal(sig, SIG_DFL);
+    sigemptyset(&set);
+    sigaddset(&set, sig);
+    sigprocmask(SIG_UNBLOCK, &set, NULL);
+    raise(sig); /* stops here until fg */
+    signal(sig, pf_on_stop);
+    pf_term_reapply();
+    errno = saved;
+}
+
+/* Installs handler for sig unless the program set its own (catchinterrupt). */
+static void pf_hook_signal(int sig, void (*handler)(int)) {
+    struct sigaction old, sa;
+    if (sigaction(sig, NULL, &old) != 0 || old.sa_handler != SIG_DFL) {
+        return;
+    }
+    memset(&sa, 0, sizeof sa);
+    sa.sa_handler = handler;
+    sigemptyset(&sa.sa_mask);
+    sigaction(sig, &sa, NULL);
+}
+
+static void pf_term_hooks(void) {
+    if (pf_hooks) {
+        return;
+    }
+    pf_hooks = true;
+    atexit(pf_term_restore);
+    tz_rt_panic_hook(pf_term_restore);
+    pf_hook_signal(SIGINT, pf_on_fatal);
+    pf_hook_signal(SIGTERM, pf_on_fatal);
+    pf_hook_signal(SIGHUP, pf_on_fatal);
+    pf_hook_signal(SIGQUIT, pf_on_fatal);
+    pf_hook_signal(SIGTSTP, pf_on_stop);
+}
+
+bool tz_pf_raw_input(bool on) {
+    if (!on) {
+        if (pf_raw) {
+            tcsetattr(0, TCSANOW, &pf_cooked);
+            pf_raw = 0;
+        }
+        return true;
+    }
+    if (pf_raw) {
+        return true;
+    }
+    if (!isatty(0) || tcgetattr(0, &pf_cooked) != 0) {
+        return false;
+    }
+    pf_rawios = pf_cooked;
+    /* No line editing, no echo, bytes as typed (Enter is \r, Ctrl-S/Ctrl-V
+       are plain keys); ISIG stays on so Ctrl-C and Ctrl-Z keep working, and
+       output processing stays on so "\n" still starts a new line. */
+    pf_rawios.c_lflag &= ~(tcflag_t)(ICANON | ECHO | IEXTEN);
+    pf_rawios.c_iflag &= ~(tcflag_t)(IXON | ICRNL | INLCR | IGNCR);
+    pf_rawios.c_cc[VMIN] = 1;
+    pf_rawios.c_cc[VTIME] = 0;
+    pf_term_hooks();
+    if (tcsetattr(0, TCSANOW, &pf_rawios) != 0) {
+        return false;
+    }
+    pf_raw = 1;
+    return true;
+}
+
+int tz_pf_read_byte(int64_t timeout_ms) {
+    unsigned char c;
+    if (!isatty(0)) {
+        int r = getc(stdin);
+        return r == EOF ? -1 : r;
+    }
+    for (;;) {
+        ssize_t n;
+        if (timeout_ms >= 0) {
+            struct pollfd p;
+            int r;
+            p.fd = 0;
+            p.events = POLLIN;
+            p.revents = 0;
+            r = poll(&p, 1, timeout_ms > 60000 ? 60000 : (int)timeout_ms);
+            if (r == 0) {
+                return -2;
+            }
+            if (r < 0 && errno == EINTR) {
+                if (pf_interrupted) {
+                    return 3;
+                }
+                continue;
+            }
+        }
+        n = read(0, &c, 1);
+        if (n == 1) {
+            return (int)c;
+        }
+        if (n < 0 && errno == EINTR) {
+            if (pf_interrupted) {
+                return 3;
+            }
+            continue;
+        }
+        return -1;
+    }
+}
+
+void tz_pf_cursor(bool visible) {
+    if (!tz_pf_ansi_terminal(2) || (visible ? !pf_hidden : pf_hidden)) {
+        return;
+    }
+    fflush(stderr);
+    pf_term_hooks();
+    if (visible) {
+        static const char show[] = "\033[?25h";
+        ssize_t w = write(2, show, sizeof show - 1);
+        (void)w;
+        pf_hidden = 0;
+    } else {
+        static const char hide[] = "\033[?25l";
+        ssize_t w = write(2, hide, sizeof hide - 1);
+        (void)w;
+        pf_hidden = 1;
+    }
 }
 
 bool tz_pf_ansi_terminal(int64_t stream) {
@@ -365,6 +545,7 @@ bool tz_pf_unsetenv(tz_str name, tz_str *err) {
 void tz_pf_exit(int64_t code) {
     fflush(stdout);
     fflush(stderr);
+    pf_term_restore();
     _Exit(code >= 0 && code <= 255 ? (int)code : 1);
 }
 
@@ -657,6 +838,7 @@ int tz_pf_read_line(tz_str *out) {
     bool cr = false;
     tz_strbuf b;
     tz_strbuf_init(&b);
+    tz_pf_raw_input(false);
     for (;;) {
         int c = getc(stdin);
         if (c == EOF) {
@@ -700,6 +882,7 @@ bool tz_pf_read_stdin(tz_str *out, tz_str *err) {
     char chunk[65536];
     tz_strbuf b;
     tz_strbuf_init(&b);
+    tz_pf_raw_input(false);
     for (;;) {
         size_t n = fread(chunk, 1, sizeof chunk, stdin);
         if (n > 0) {

@@ -99,12 +99,74 @@ Questions, tables and progress output for command-line tools.
 | `table(header: [str], rows: [[str]]) -> str` | columns aligned by what shows on screen (colors and UTF-8 measured correctly), bold header; `[]` header for none |
 | `progress(label, total) -> Progress` | bar on stderr: `p.set(n)`, `p.add(n)`, `p.finish()` |
 | `spinner(label) -> Spinner` | `s.tick()` from the working loop, `s.done(message)` |
+| `readkey() -> str?` | one key as soon as it is pressed, without Enter or echo (see below); `none` at the end of input |
+| `pollkey(ms: int) -> str?` | same, waiting at most `ms` milliseconds: `none` when no key came in time (at the end of input it still waits `ms`, so a polling loop does not spin) |
+| `live() -> Live` | a block of lines on stderr redrawn in place: `l.draw(text)`, `l.clear()` (erase it), `l.done()` (keep it, move below) |
 | `tty(stream) -> bool` | stream 0, 1 or 2 is a terminal |
-| `width() -> int` | terminal columns (`$COLUMNS`, then 80, when unknown) |
+| `interactive() -> bool` | stdin is a terminal and stderr understands cursor movements: `readkey` and `live` can drive a key-by-key interface |
+| `width() -> int` / `height() -> int` | terminal columns / rows (`$COLUMNS` / `$LINES`, then 80 / 24, when unknown) |
 
 Questions read stdin line by line, so they work with piped answers too.
-Progress bars and spinners only draw when stderr is a terminal: output
-redirected to a file stays clean.
+Progress bars, spinners and live blocks only draw when stderr is a terminal:
+output redirected to a file stays clean.
+
+`readkey` returns the character typed (`"a"`, `"É"`, `" "`) or the name of the
+key: `enter`, `tab`, `shift-tab`, `backspace`, `delete`, `insert`, `esc`, `up`,
+`down`, `left`, `right`, `home`, `end`, `pageup`, `pagedown`, `ctrl-a` …
+`ctrl-z`. A name is never a single character, so `string.count(k) == 1` tells
+text from keys. The terminal stays in key-by-key mode until a line is read
+again (`io.input`, `term.ask`...) or the program ends, normally, through
+`os.exit`, a panic or a signal: the terminal settings and the cursor are
+always restored. Ctrl-C still interrupts the program; after
+`os.catchinterrupt()` it comes back as the key `"ctrl-c"` instead. When stdin
+is not a terminal, the bytes piped in are decoded the same way (`"\n"` is
+`enter`, `ESC [ A` is `up`), so key-driven programs can be tested with a file
+on stdin. On Windows the console's key events are translated to the same
+names.
+
+A search box in a few lines (`examples/search.tz` has the complete one):
+
+```
+screen = term.live()
+query = ""
+while (true) {
+  screen.draw("Search: {query}\n{string.join(matching(query), "\n")}")
+  k = term.readkey().or("esc")
+  if (k == "enter" || k == "esc") {
+    break
+  } else if (k == "backspace" && query != "") {
+    cs = string.chars(query)
+    query = string.join(cs.slice(0, len(cs) - 1), "")
+  } else if (string.count(k) == 1) {
+    query += k
+  }
+}
+screen.clear()
+```
+
+`Live.draw` cuts lines to the terminal width; keep the block shorter than
+`height()`. The cursor is hidden while a block is shown.
+
+`pollkey` is for screens that refresh on their own and still react to keys
+at once: `if (term.pollkey(200).or("") == "q") { break }` both waits for the
+next frame and catches the key.
+
+Examples, each runnable with `taz run examples/<name>.tz` and usable without a
+terminal (piped input, `< /dev/null`):
+
+| Example | Shows |
+|---|---|
+| `search.tz` | fuzzy search bar: live filtering, highlighted matches, scrolling |
+| `menu.tz` | arrow-key menu with submenus and letter shortcuts |
+| `checklist.tz` | multi-select with a running total |
+| `files.tz` | file picker / directory browser with filtering |
+| `prompts.tz` | wizard: arrow-key menu, checkboxes, questions, summary table |
+| `form.tz` | validated questions, password typed twice, flags that prefill fields |
+| `loading.tz` | spinner, several progress bars at once, status lines |
+| `timer.tz` | stopwatch refreshed with `pollkey`: clock, spinner, laps |
+| `dashboard.tz` | live table with bars and a sparkline, quits on q or Ctrl-C |
+| `logview.tz` | colored log levels, filtering, highlighting, `--follow` |
+| `pager.tz` | full-screen pager with search |
 
 ## tz/fs
 

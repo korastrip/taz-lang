@@ -17,18 +17,16 @@
 
 #define TZ_NOP(x) ((void)(x))
 
-/* Panics never return: telling the C compiler lets it keep the checks out of
-   the hot path (cold code, no spills around the call). */
-#if defined(__GNUC__) || defined(__clang__)
-#define TZ_NORETURN __attribute__((noreturn, cold))
-#define TZ_UNLIKELY(x) __builtin_expect(!!(x), 0)
-#elif defined(_MSC_VER)
-#define TZ_NORETURN __declspec(noreturn)
-#define TZ_UNLIKELY(x) (x)
-#else
-#define TZ_NORETURN
-#define TZ_UNLIKELY(x) (x)
-#endif
+/* Panic from an inline check. tz_panic never returns; the empty loop tells the
+   C compiler so in standard C99 (no noreturn attribute): the failing path never
+   joins the hot one, so values such as a list's len need not be reloaded after
+   the check. */
+#define TZ_FAIL(file, line, msg) \
+    do {                         \
+        tz_panic(file, line, msg); \
+        for (;;) {               \
+        }                        \
+    } while (0)
 
 /* C scalar types of @impc declarations, named so that generated code never
    spells a plain C integer type. */
@@ -62,7 +60,10 @@ int64_t tz_rt_argc(void);
 const char *tz_rt_argv(int64_t i);
 
 /* Panics: flush stdout, print "file:line: panic: msg" to stderr, _Exit(101). */
-TZ_NORETURN void tz_panic(const char *file, int64_t line, const char *msg);
+void tz_panic(const char *file, int64_t line, const char *msg);
+/* A function tz_panic runs before exiting (platform_*.c restores the terminal
+   with it); a later call replaces the previous one. */
+void tz_rt_panic_hook(void (*fn)(void));
 
 
 /* Float classification without the <math.h> macros (some C libraries, e.g.
@@ -97,8 +98,8 @@ TZ_INLINE int64_t tz_add_i64(int64_t a, int64_t b, const char *file, int64_t lin
     uint64_t ub = (uint64_t)b;
     uint64_t ur = ua + ub;
     /* overflow iff a and b have the same sign and the result does not */
-    if (TZ_UNLIKELY(((ua ^ ur) & (ub ^ ur)) >> 63)) {
-        tz_panic(file, line, "integer overflow");
+    if (((ua ^ ur) & (ub ^ ur)) >> 63) {
+        TZ_FAIL(file, line, "integer overflow");
     }
     return tz_from_u64(ur);
 }
@@ -108,8 +109,8 @@ TZ_INLINE int64_t tz_sub_i64(int64_t a, int64_t b, const char *file, int64_t lin
     uint64_t ub = (uint64_t)b;
     uint64_t ur = ua - ub;
     /* overflow iff a and b have different signs and the result's sign is not a's */
-    if (TZ_UNLIKELY(((ua ^ ub) & (ua ^ ur)) >> 63)) {
-        tz_panic(file, line, "integer overflow");
+    if (((ua ^ ub) & (ua ^ ur)) >> 63) {
+        TZ_FAIL(file, line, "integer overflow");
     }
     return tz_from_u64(ur);
 }
@@ -123,18 +124,18 @@ TZ_INLINE int64_t tz_mul_i64(int64_t a, int64_t b, const char *file, int64_t lin
     if (a > 0) {
         if (b > 0) {
             if (a > INT64_MAX / b) {
-                tz_panic(file, line, "integer overflow");
+                TZ_FAIL(file, line, "integer overflow");
             }
         } else if (b < INT64_MIN / a) {
-            tz_panic(file, line, "integer overflow");
+            TZ_FAIL(file, line, "integer overflow");
         }
     } else if (a < 0) {
         if (b > 0) {
             if (a < INT64_MIN / b) {
-                tz_panic(file, line, "integer overflow");
+                TZ_FAIL(file, line, "integer overflow");
             }
         } else if (b < 0 && a < INT64_MAX / b) {
-            tz_panic(file, line, "integer overflow");
+            TZ_FAIL(file, line, "integer overflow");
         }
     }
     return a * b;
@@ -142,41 +143,41 @@ TZ_INLINE int64_t tz_mul_i64(int64_t a, int64_t b, const char *file, int64_t lin
 
 TZ_INLINE int64_t tz_div_i64(int64_t a, int64_t b, const char *file, int64_t line) {
     if (b == 0) {
-        tz_panic(file, line, "division by zero");
+        TZ_FAIL(file, line, "division by zero");
     }
     if (a == INT64_MIN && b == -1) {
-        tz_panic(file, line, "integer overflow");
+        TZ_FAIL(file, line, "integer overflow");
     }
     return a / b;
 }
 
 TZ_INLINE int64_t tz_mod_i64(int64_t a, int64_t b, const char *file, int64_t line) {
     if (b == 0) {
-        tz_panic(file, line, "division by zero");
+        TZ_FAIL(file, line, "division by zero");
     }
     if (a == INT64_MIN && b == -1) {
-        tz_panic(file, line, "integer overflow");
+        TZ_FAIL(file, line, "integer overflow");
     }
     return a % b;
 }
 
 TZ_INLINE int64_t tz_neg_i64(int64_t a, const char *file, int64_t line) {
     if (a == INT64_MIN) {
-        tz_panic(file, line, "integer overflow");
+        TZ_FAIL(file, line, "integer overflow");
     }
     return -a;
 }
 
 TZ_INLINE int64_t tz_shl_i64(int64_t a, int64_t b, const char *file, int64_t line) {
     if (b < 0 || b > 63) {
-        tz_panic(file, line, "shift count out of range");
+        TZ_FAIL(file, line, "shift count out of range");
     }
     return tz_from_u64((uint64_t)a << b);
 }
 
 TZ_INLINE int64_t tz_shr_i64(int64_t a, int64_t b, const char *file, int64_t line) {
     if (b < 0 || b > 63) {
-        tz_panic(file, line, "shift count out of range");
+        TZ_FAIL(file, line, "shift count out of range");
     }
     if (a < 0) {
         return ~(~a >> b); /* arithmetic shift, portable */
@@ -198,8 +199,8 @@ TZ_INLINE int64_t tz_wmul_i64(int64_t a, int64_t b) {
 
 /* Bounds check for indexing: returns i, panics when out of range. */
 TZ_INLINE int64_t tz_index(int64_t i, int64_t len, const char *file, int64_t line) {
-    if (TZ_UNLIKELY((uint64_t)i >= (uint64_t)len)) {
-        tz_panic(file, line, "index out of bounds");
+    if ((uint64_t)i >= (uint64_t)len) {
+        TZ_FAIL(file, line, "index out of bounds");
     }
     return i;
 }
@@ -207,6 +208,11 @@ TZ_INLINE int64_t tz_index(int64_t i, int64_t len, const char *file, int64_t lin
 /* Conversions */
 int64_t tz_float_to_int(double x, const char *file, int64_t line);
 double tz_fmod(double a, double b);
+/* a / b, out of line of constant folding: the code generator uses it when b is
+   the literal 0.0, which MSVC refuses to fold. */
+TZ_INLINE double tz_fdiv(double a, double b) {
+    return a / b;
+}
 /* C interop: range-checked narrowing of int to a C integer type. */
 int64_t tz_c_range(int64_t v, int64_t lo, int64_t hi, const char *file, int64_t line);
 int64_t tz_c_from_u64(uint64_t v, const char *file, int64_t line);
@@ -236,13 +242,13 @@ uint64_t tz_str_hash(tz_str s);
 /* s[i]: the i-th byte, bounds-checked. */
 TZ_INLINE int64_t tz_str_byte(tz_str s, int64_t i, const char *file, int64_t line) {
     if (i < 0 || i >= s.len) {
-        tz_panic(file, line, "index out of bounds");
+        TZ_FAIL(file, line, "index out of bounds");
     }
     return (int64_t)(unsigned char)s.ptr[i];
 }
 
 /* Panic whose message is prefix followed by the bytes of msg (panic(s), assert, unwrap). */
-TZ_NORETURN void tz_panic_str(const char *file, int64_t line, const char *prefix, tz_str msg);
+void tz_panic_str(const char *file, int64_t line, const char *prefix, tz_str msg);
 
 /* String builder (used by interpolation). */
 typedef struct {
@@ -425,7 +431,7 @@ uint64_t tz_hash_int(int64_t v);
     }                                                                                               \
     SC T *tz_list_##M##_at(tz_list_##M l, int64_t i, const char *file, int64_t line) {              \
         if (i < 0 || i >= l->len) {                                                                 \
-            tz_panic(file, line, "index out of bounds");                                            \
+            TZ_FAIL(file, line, "index out of bounds");                                            \
         }                                                                                           \
         return &l->data[i];                                                                         \
     }                                                                                               \
@@ -461,7 +467,7 @@ uint64_t tz_hash_int(int64_t v);
     }                                                                                               \
     SC void tz_list_##M##_insert(tz_list_##M l, int64_t i, T v, const char *file, int64_t line) {   \
         if (i < 0 || i > l->len) {                                                                  \
-            tz_panic(file, line, "index out of bounds");                                            \
+            TZ_FAIL(file, line, "index out of bounds");                                            \
         }                                                                                           \
         tz_list_##M##_push(l, v);                                                                   \
         memmove(&l->data[i + 1], &l->data[i], tz_size_mul(l->len - 1 - i, sizeof(T)));              \
@@ -485,7 +491,7 @@ uint64_t tz_hash_int(int64_t v);
         tz_list_##M r;                                                                              \
         int64_t i;                                                                                  \
         if (a < 0 || b > l->len || a > b) {                                                         \
-            tz_panic(file, line, "slice out of bounds");                                            \
+            TZ_FAIL(file, line, "slice out of bounds");                                            \
         }                                                                                           \
         r = tz_list_##M##_new();                                                                    \
         for (i = a; i < b; i++) {                                                                   \

@@ -1,0 +1,135 @@
+#!/usr/bin/env taz
+// A pager, like a small `less`: scroll through a text file with the keys,
+// search it, quit with q. The screen is a term.live block as tall as the
+// terminal, redrawn after each key.
+//
+//   taz run examples/pager.tz docs/stdlib.md
+//   taz run examples/pager.tz docs/stdlib.md | head      not a terminal: prints the file
+//
+// Keys: Up/Down (or k/j, Enter) one line, PageUp/PageDown (or b/Space) one
+// screen, Home/End (or g/G) first/last line, / to search (Enter to confirm,
+// Esc to cancel), n next match, N previous match, q or Esc to quit.
+@imp "tz/cli"
+@imp "tz/color"
+@imp "tz/fs"
+@imp "tz/io"
+@imp "tz/os"
+@imp "tz/string"
+@imp "tz/term"
+
+// The line with every occurrence of word inverted.
+fn mark(line: str, word: str) -> str {
+  if (word == "" || !string.in(line, word)) {
+    return line
+  }
+  string.join(string.split(line, word), color.paint(word, "inverse", 2))
+}
+
+// Index of the first line after (or before, if back) from that contains word,
+// or -1.
+fn findline(lines: [str], word: str, from: int, back: bool) -> int {
+  step = if (back) { -1 } else { 1 }
+  i = from + step
+  while (i >= 0 && i < len(lines)) {
+    if (string.in(lines[i], word)) {
+      return i
+    }
+    i += step
+  }
+  -1
+}
+
+fn main() -> void! {
+  app = cli.app("pager", "Read a text file one screen at a time")
+  app.arg("file", "Text file to read")
+  m = app.run()
+  path = m.pos("file")
+  text = try fs.read(path)
+  lines = string.lines(string.replace(text, "\t", "    "))
+
+  if (!term.interactive()) {
+    // like less, when there is nobody to scroll: print it all
+    for (l in lines) {
+      io.print(l)
+    }
+    return
+  }
+
+  os.catchinterrupt()
+  screen = term.live()
+  top = 0
+  word = ""      // the current search
+  typing = false // the search line is being typed
+  query = ""
+  note = ""      // a message on the status line ("not found")
+  while (true) {
+    // the text, then the status line; term.live keeps the last row free
+    rows = term.height() - 2
+    last = if (len(lines) > rows) { len(lines) - rows } else { 0 }
+    top = if (top > last) { last } else if (top < 0) { 0 } else { top }
+
+    view: [str] = []
+    for (i in top..<top + rows) {
+      view.push(if (i < len(lines)) { mark(lines[i], word) } else { color.paint("~", "gray", 2) })
+    }
+    end = if (top + rows < len(lines)) { top + rows } else { len(lines) }
+    pct = if (len(lines) == 0) { 100 } else { end * 100 / len(lines) }
+    status = if (typing) {
+      "/{query}" + color.paint(" ", "inverse", 2)
+    } else {
+      color.paint(" {fs.base(path)}  lines {top + 1}-{end}/{len(lines)}  {pct}% ", "inverse", 2) + color.paint("  {note}", "yellow", 2)
+    }
+    view.push(status)
+    screen.draw(string.join(view, "\n"))
+
+    k = term.readkey().or("q")
+    note = ""
+    if (typing) {
+      // the search line takes the keys until Enter or Esc
+      if (k == "enter") {
+        typing = false
+        word = query
+        found = findline(lines, word, top - 1, false)
+        if (found < 0) {
+          note = "not found: {word}"
+        } else {
+          top = found
+        }
+      } else if (k == "esc" || k == "ctrl-c") {
+        typing = false
+      } else if (k == "backspace") {
+        cs = string.chars(query)
+        query = if (len(cs) > 0) { string.join(cs.slice(0, len(cs) - 1), "") } else { "" }
+      } else if (string.count(k) == 1) {
+        query += k
+      }
+      continue
+    }
+    if (k == "q" || k == "esc" || k == "ctrl-c") {
+      break
+    } else if (k == "down" || k == "j" || k == "enter") {
+      top += 1
+    } else if (k == "up" || k == "k") {
+      top -= 1
+    } else if (k == "pagedown" || k == " " || k == "f") {
+      top += rows - 1
+    } else if (k == "pageup" || k == "b") {
+      top -= rows - 1
+    } else if (k == "home" || k == "g") {
+      top = 0
+    } else if (k == "end" || k == "G") {
+      top = last
+    } else if (k == "/") {
+      typing = true
+      query = ""
+    } else if ((k == "n" || k == "N") && word != "") {
+      found = findline(lines, word, top, k == "N")
+      if (found < 0) {
+        note = "no more matches"
+      } else {
+        top = found
+      }
+    }
+  }
+  screen.clear()
+}

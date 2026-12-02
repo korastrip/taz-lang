@@ -1,0 +1,39 @@
+@imp "tz/io"
+@imp "tz/term"
+
+// stdin is not a terminal here: readkey decodes the piped bytes like keys.
+fn main() {
+  keys: [str] = []
+  while (true) {
+    match (term.readkey()) {
+      none => break
+      k => {
+        keys.push(k)
+        if (k == "q") {
+          break
+        }
+      }
+    }
+  }
+  for (k in keys) {
+    io.print("key: [{k}]")
+  }
+  // a line read after keys goes back to line mode
+  match (io.input("")) {
+    none => io.print("line: none")
+    line => io.print("line: {line}")
+  }
+  io.print("interactive: {term.interactive()} height>0: {term.height() > 0}")
+  // nothing is drawn when stderr is not a terminal
+  screen = term.live()
+  screen.draw("hidden\nblock")
+  screen.clear()
+  screen.done()
+  match (term.readkey()) {
+    none => io.print("end: none")
+    k => io.print("end: {k}")
+  }
+  io.print("poll: {term.pollkey(10).or("none")}")
+  // wide characters take two columns
+  io.print(term.table([], [["日本", "x"], ["ab", "y"], ["é", "z"]]))
+}

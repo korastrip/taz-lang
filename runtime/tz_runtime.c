@@ -42,8 +42,23 @@ const char *tz_rt_argv(int64_t i) {
     return g_argv[i];
 }
 
+static void (*g_panic_hook)(void) = NULL;
+
+void tz_rt_panic_hook(void (*fn)(void)) {
+    g_panic_hook = fn;
+}
+
+static void rt_run_panic_hook(void) {
+    void (*fn)(void) = g_panic_hook;
+    g_panic_hook = NULL; /* a panic inside the hook must not loop */
+    if (fn != NULL) {
+        fn();
+    }
+}
+
 void tz_panic(const char *file, int64_t line, const char *msg) {
     fflush(stdout);
+    rt_run_panic_hook();
     fprintf(stderr, "%s:%lld: panic: %s\n", file, (long long)line, msg);
     fflush(stderr);
     _Exit(101);
@@ -51,6 +66,7 @@ void tz_panic(const char *file, int64_t line, const char *msg) {
 
 void tz_panic_str(const char *file, int64_t line, const char *prefix, tz_str msg) {
     fflush(stdout);
+    rt_run_panic_hook();
     fprintf(stderr, "%s:%lld: panic: %s", file, (long long)line, prefix);
     if (msg.len > 0) {
         fwrite(msg.ptr, 1, (size_t)msg.len, stderr);

@@ -1,0 +1,255 @@
+#!/usr/bin/env taz
+// A search bar: type to filter a list live (fuzzy matching, like fzf), move
+// with the arrow keys, Enter to pick. The choice is printed on stdout, the
+// search box is drawn on stderr, so it works inside $(...) too.
+//
+//   taz run examples/search.tz                  search a list of countries
+//   taz run examples/search.tz *.tz             search the arguments instead
+//   cd "$(taz run examples/search.tz */)"       pick a directory
+//   echo fra | taz run examples/search.tz       not a terminal: best matches of one line
+//
+// Keys: type to search, Backspace, Ctrl-U clears, Up/Down (or Ctrl-P/Ctrl-N,
+// Tab) to move, PageUp/PageDown, Enter to pick, Esc or Ctrl-C to quit.
+@imp "tz/color"
+@imp "tz/io"
+@imp "tz/os"
+@imp "tz/string"
+@imp "tz/term"
+
+fn countries() -> [str] {
+  [
+    "Argentina:Buenos Aires", "Australia:Canberra", "Austria:Vienna", "Belgium:Brussels",
+    "Brazil:Brasília", "Canada:Ottawa", "Chile:Santiago", "China:Beijing",
+    "Colombia:Bogotá", "Czech Republic:Prague", "Denmark:Copenhagen", "Egypt:Cairo",
+    "Finland:Helsinki", "France:Paris", "Germany:Berlin", "Greece:Athens",
+    "Iceland:Reykjavík", "India:New Delhi", "Indonesia:Jakarta", "Ireland:Dublin",
+    "Italy:Rome", "Japan:Tokyo", "Kenya:Nairobi", "Mexico:Mexico City",
+    "Morocco:Rabat", "Netherlands:Amsterdam", "New Zealand:Wellington", "Nigeria:Abuja",
+    "Norway:Oslo", "Peru:Lima", "Poland:Warsaw", "Portugal:Lisbon",
+    "Senegal:Dakar", "South Africa:Pretoria", "South Korea:Seoul", "Spain:Madrid",
+    "Sweden:Stockholm", "Switzerland:Bern", "Thailand:Bangkok", "Turkey:Ankara",
+    "Ukraine:Kyiv", "United Kingdom:London", "United States:Washington", "Vietnam:Hanoi",
+  ]
+}
+
+// One item of the list: what is searched, and a note shown dimmed next to it.
+struct Item {
+  name: str
+  note: str
+}
+
+// An item that matches the query, with the positions of the matched characters.
+struct Hit {
+  item: Item
+  score: int
+  pos: [int]
+}
+
+// Fuzzy match: the query's characters must appear in the name, in order but
+// not necessarily next to each other ("sko" finds "South Korea"). Runs of
+// consecutive characters and starts of words score higher. -1: no match.
+fn fuzzy(name: [str], query: [str], pos: [int]) -> int {
+  if (len(query) == 0) {
+    return 0
+  }
+  score = 0
+  qi = 0
+  prev = -2
+  for (i, c in name) {
+    if (qi == len(query)) {
+      break
+    }
+    if (c == query[qi]) {
+      pos.push(i)
+      score += 1
+      if (i == prev + 1) {
+        score += 4
+      }
+      if (i == 0 || name[i - 1] == " ") {
+        score += 3
+      }
+      prev = i
+      qi += 1
+    }
+  }
+  if (qi < len(query)) {
+    return -1
+  }
+  // earlier and tighter matches first
+  score * 100 - pos[0] * 2 - (pos[len(pos) - 1] - pos[0])
+}
+
+// The items that match, best first (ties keep the list order).
+fn search(items: [Item], query: str) -> [Hit] {
+  q = string.chars(string.lower(query))
+  hits: [Hit] = []
+  for (it in items) {
+    pos: [int] = []
+    s = fuzzy(string.chars(string.lower(it.name)), q, pos)
+    if (s < 0) {
+      continue
+    }
+    // insertion sort: the list is short and the order must stay stable
+    i = len(hits)
+    while (i > 0 && hits[i - 1].score < s) {
+      i -= 1
+    }
+    hits.insert(i, Hit{item: it, score: s, pos: pos})
+  }
+  hits
+}
+
+// The name with its matched characters highlighted (for stderr).
+fn highlight(h: Hit) -> str {
+  out = ""
+  k = 0
+  for (i, c in string.chars(h.item.name)) {
+    if (k < len(h.pos) && h.pos[k] == i) {
+      out += color.paint(c, "bold yellow", 2)
+      k += 1
+    } else {
+      out += c
+    }
+  }
+  out
+}
+
+// The whole search box: prompt line, the visible part of the results, help.
+fn render(query: str, hits: [Hit], total: int, sel: int, top: int, rows: int) -> str {
+  cursor = if (color.enabled(2)) { color.paint(" ", "inverse", 2) } else { "_" }
+  count = color.paint("{len(hits)}/{total}", "gray", 2)
+  lines = ["{color.paint("Search ›", "bold cyan", 2)} {query}{cursor}  {count}"]
+  if (len(hits) == 0) {
+    lines.push(color.paint("  no match", "gray", 2))
+  }
+  for (i in top..<top + rows) {
+    if (i >= len(hits)) {
+      break
+    }
+    h = hits[i]
+    note = if (h.item.note == "") { "" } else { "  " + color.paint(h.item.note, "gray", 2) }
+    if (i == sel) {
+      lines.push(color.paint("❯ ", "bold cyan", 2) + color.paint(highlight(h), "bold", 2) + note)
+    } else {
+      lines.push("  {highlight(h)}{note}")
+    }
+  }
+  lines.push(color.paint("↑↓ move · enter pick · esc quit", "gray", 2))
+  string.join(lines, "\n")
+}
+
+// Runs the search box; returns the picked item, or none if the user quit.
+fn pick(items: [Item]) -> Item? {
+  rows = term.height() - 4
+  if (rows > 10) {
+    rows = 10
+  }
+  if (rows < 1) {
+    rows = 1
+  }
+  query = ""
+  sel = 0
+  top = 0
+  screen = term.live()
+  while (true) {
+    hits = search(items, query)
+    // keep the selection inside the results and the window around it
+    if (sel >= len(hits)) {
+      sel = len(hits) - 1
+    }
+    if (sel < 0) {
+      sel = 0
+    }
+    if (sel < top) {
+      top = sel
+    }
+    if (sel >= top + rows) {
+      top = sel - rows + 1
+    }
+    screen.draw(render(query, hits, len(items), sel, top, rows))
+
+    match (term.readkey()) {
+      none => {
+        screen.clear()
+        return none
+      }
+      k => {
+        if (k == "enter") {
+          if (len(hits) > 0) {
+            screen.clear()
+            return hits[sel].item
+          }
+        } else if (k == "esc" || k == "ctrl-c") {
+          screen.clear()
+          return none
+        } else if (k == "up" || k == "ctrl-p" || k == "shift-tab") {
+          sel -= 1
+        } else if (k == "down" || k == "ctrl-n" || k == "tab") {
+          sel += 1
+        } else if (k == "pageup") {
+          sel -= rows
+        } else if (k == "pagedown") {
+          sel += rows
+        } else if (k == "backspace") {
+          cs = string.chars(query)
+          if (len(cs) > 0) {
+            query = string.join(cs.slice(0, len(cs) - 1), "")
+          }
+          sel = 0
+        } else if (k == "ctrl-u") {
+          query = ""
+          sel = 0
+        } else if (string.count(k) == 1) {
+          // a typed character (key names like "left" are longer)
+          query += k
+          sel = 0
+          top = 0
+        }
+      }
+    }
+  }
+  none
+}
+
+fn main() {
+  items: [Item] = []
+  args = os.args()
+  if (len(args) > 0) {
+    for (a in args) {
+      items.push(Item{name: a, note: ""})
+    }
+  } else {
+    for (c in countries()) {
+      parts = string.split(c, ":")
+      items.push(Item{name: parts[0], note: parts[1]})
+    }
+  }
+
+  if (!term.interactive()) {
+    // Not a terminal (a pipe, a file, CI): read the query as one line and
+    // print the matches, best first.
+    query = io.input("").or("")
+    for (h in search(items, string.trim(query))) {
+      io.print(h.item.name)
+    }
+    return
+  }
+
+  // Ctrl-C comes back as the "ctrl-c" key, so the box is erased before quitting.
+  os.catchinterrupt()
+  match (pick(items)) {
+    none => {
+      io.eprint(color.paint("Cancelled.", "gray", 2))
+      os.exit(130)
+    }
+    it => {
+      done = color.paint("✓", "green", 2)
+      if (it.note == "") {
+        io.eprint("{done} {color.paint(it.name, "bold", 2)}")
+      } else {
+        io.eprint("{done} {color.paint(it.name, "bold", 2)}, capital: {it.note}")
+      }
+      io.print(it.name)
+    }
+  }
+}

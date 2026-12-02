@@ -1,0 +1,119 @@
+#!/usr/bin/env taz
+// A multi-select checklist: pick the packages to install, see the total size
+// change as you tick them. The chosen names are printed on stdout, one per
+// line, so the result can feed another command.
+//
+//   taz run examples/checklist.tz
+//   echo 'curl, sqlite' | taz run examples/checklist.tz   not a terminal: names on one line
+//
+// Keys: Up/Down to move, Space (or x) to tick, a: all, n: none, Enter to
+// confirm, Esc to cancel.
+@imp "tz/color"
+@imp "tz/io"
+@imp "tz/os"
+@imp "tz/string"
+@imp "tz/term"
+
+struct Package {
+  name: str
+  about: str
+  kb: int
+}
+
+fn packages() -> [Package] {
+  [
+    Package{name: "curl", about: "HTTP client library", kb: 4100},
+    Package{name: "sqlite", about: "embedded SQL database", kb: 8600},
+    Package{name: "openssl", about: "TLS and crypto", kb: 12800},
+    Package{name: "zlib", about: "compression", kb: 320},
+    Package{name: "pcre2", about: "regular expressions", kb: 1900},
+    Package{name: "libyaml", about: "YAML parser", kb: 640},
+    Package{name: "readline", about: "line editing", kb: 1100},
+  ]
+}
+
+fn size(kb: int) -> str {
+  if (kb < 1024) {
+    return "{kb} KB"
+  }
+  "{kb / 1024}.{kb % 1024 * 10 / 1024} MB"
+}
+
+fn render(pkgs: [Package], on: [bool], sel: int) -> str {
+  width = 0
+  for (p in pkgs) {
+    width = if (string.count(p.name) > width) { string.count(p.name) } else { width }
+  }
+  count = 0
+  total = 0
+  lines = [color.paint("Packages to install", "bold", 2)]
+  for (i, p in pkgs) {
+    box = if (on[i]) { color.paint("[x]", "green", 2) } else { "[ ]" }
+    name = string.padright(p.name, width, " ")
+    line = "{box} {name}  {color.paint(string.padleft(size(p.kb), 8, " "), "gray", 2)}  {p.about}"
+    if (i == sel) {
+      lines.push(color.paint("❯ ", "cyan", 2) + line)
+    } else {
+      lines.push("  " + line)
+    }
+    if (on[i]) {
+      count += 1
+      total += p.kb
+    }
+  }
+  lines.push("")
+  lines.push("{count} selected, {color.paint(size(total), "bold", 2)}  {color.paint("space tick · a all · n none · enter ok · esc cancel", "gray", 2)}")
+  string.join(lines, "\n")
+}
+
+fn main() {
+  pkgs = packages()
+  on: [bool] = []
+  for (p in pkgs) {
+    on.push(p.name == "curl" || p.name == "zlib")
+  }
+
+  if (!term.interactive()) {
+    // one line of names separated by commas or spaces
+    line = io.input("").or("")
+    for (w in string.words(string.replace(line, ",", " "))) {
+      for (p in pkgs) {
+        if (p.name == w) {
+          io.print(p.name)
+        }
+      }
+    }
+    return
+  }
+
+  os.catchinterrupt()
+  screen = term.live()
+  sel = 0
+  while (true) {
+    screen.draw(render(pkgs, on, sel))
+    k = term.readkey().or("esc")
+    if (k == "enter") {
+      break
+    } else if (k == "esc" || k == "q" || k == "ctrl-c") {
+      screen.clear()
+      io.eprint(color.paint("Nothing installed.", "gray", 2))
+      os.exit(130)
+    } else if (k == "up" || k == "k") {
+      sel = (sel + len(pkgs) - 1) % len(pkgs)
+    } else if (k == "down" || k == "j") {
+      sel = (sel + 1) % len(pkgs)
+    } else if (k == " " || k == "x") {
+      on[sel] = !on[sel]
+    } else if (k == "a" || k == "n") {
+      for (i in 0..<len(on)) {
+        on[i] = k == "a"
+      }
+    }
+  }
+  screen.done()
+  for (i, p in pkgs) {
+    if (on[i]) {
+      io.print(p.name)
+    }
+  }
+}

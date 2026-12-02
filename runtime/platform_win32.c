@@ -15,6 +15,8 @@
 
 #include "platform.h"
 
+static void pf_term_restore(void); /* shows a cursor hidden by tz_pf_cursor */
+
 /* ---- UTF-8 <-> UTF-16 ---- */
 
 /* Owned, NUL-terminated wide copy of s (tz_free it), or NULL if s is not valid UTF-8. */
@@ -514,6 +516,7 @@ bool tz_pf_unsetenv(tz_str name, tz_str *err) {
 void tz_pf_exit(int64_t code) {
     fflush(stdout);
     fflush(stderr);
+    pf_term_restore();
     _Exit(code >= INT32_MIN && code <= INT32_MAX ? (int)code : 1);
 }
 
@@ -806,9 +809,19 @@ int64_t tz_pf_term_width(void) {
     return 0;
 }
 
+int64_t tz_pf_term_height(void) {
+    CONSOLE_SCREEN_BUFFER_INFO info;
+    if (GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &info) ||
+        GetConsoleScreenBufferInfo(GetStdHandle(STD_ERROR_HANDLE), &info)) {
+        return (int64_t)(info.srWindow.Bottom - info.srWindow.Top + 1);
+    }
+    return 0;
+}
+
 bool tz_pf_set_echo(bool on) {
     HANDLE h = GetStdHandle(STD_INPUT_HANDLE);
     DWORD mode;
+    tz_pf_raw_input(false);
     if (h == NULL || h == INVALID_HANDLE_VALUE || !GetConsoleMode(h, &mode)) {
         return false;
     }
@@ -821,21 +834,195 @@ bool tz_pf_set_echo(bool on) {
 }
 
 static volatile LONG pf_interrupted = 0;
+static volatile LONG pf_ctrl_count = 0; /* caught Ctrl-C presses, to end a key read */
 
 static BOOL WINAPI pf_on_ctrl(DWORD type) {
     if (type == CTRL_C_EVENT || type == CTRL_BREAK_EVENT) {
         InterlockedExchange(&pf_interrupted, 1);
+        InterlockedIncrement(&pf_ctrl_count);
         return TRUE;
     }
     return FALSE;
 }
 
+static volatile LONG pf_catching = 0;
+
 void tz_pf_catch_interrupt(void) {
+    InterlockedExchange(&pf_catching, 1);
     SetConsoleCtrlHandler(pf_on_ctrl, TRUE);
 }
 
 bool tz_pf_interrupted(void) {
     return InterlockedCompareExchange(&pf_interrupted, 0, 0) != 0;
+}
+
+/* ---- raw input and cursor (tz/term readkey) ----
+   Console keys are read as input events (no line editing, no echo) and turned
+   into the bytes a POSIX terminal would send: UTF-8 text, \r, 8, ESC and VT
+   sequences for arrows and the editing keys. The console input mode is left
+   as it is; only a hidden cursor needs restoring at exit. */
+
+static volatile LONG pf_hidden = 0;
+static bool pf_hooks = false;
+static unsigned char pf_kbuf[8];
+static int pf_kpos = 0;
+static int pf_klen = 0;
+static wchar_t pf_khigh = 0; /* pending high surrogate */
+
+static void pf_term_restore(void) {
+    if (InterlockedExchange(&pf_hidden, 0) != 0) {
+        fputs("\033[?25h", stderr);
+        fflush(stderr);
+    }
+}
+
+static BOOL WINAPI pf_on_ctrl_restore(DWORD type) {
+    (void)type;
+    if (InterlockedCompareExchange(&pf_catching, 0, 0) == 0) {
+        pf_term_restore();
+    }
+    return FALSE; /* let the next handler (or the default one) act */
+}
+
+static void pf_term_hooks(void) {
+    if (pf_hooks) {
+        return;
+    }
+    pf_hooks = true;
+    atexit(pf_term_restore);
+    tz_rt_panic_hook(pf_term_restore);
+    SetConsoleCtrlHandler(pf_on_ctrl_restore, TRUE);
+}
+
+bool tz_pf_raw_input(bool on) {
+    if (on) {
+        return pf_console(GetStdHandle(STD_INPUT_HANDLE));
+    }
+    return true;
+}
+
+static void pf_kput(const char *bytes) {
+    pf_kpos = 0;
+    pf_klen = (int)strlen(bytes);
+    memcpy(pf_kbuf, bytes, (size_t)pf_klen);
+}
+
+static void pf_kput_code(uint32_t c) {
+    pf_kpos = 0;
+    if (c < 0x80) {
+        pf_kbuf[0] = (unsigned char)c;
+        pf_klen = 1;
+    } else if (c < 0x800) {
+        pf_kbuf[0] = (unsigned char)(0xC0 | (c >> 6));
+        pf_kbuf[1] = (unsigned char)(0x80 | (c & 0x3F));
+        pf_klen = 2;
+    } else if (c < 0x10000) {
+        pf_kbuf[0] = (unsigned char)(0xE0 | (c >> 12));
+        pf_kbuf[1] = (unsigned char)(0x80 | ((c >> 6) & 0x3F));
+        pf_kbuf[2] = (unsigned char)(0x80 | (c & 0x3F));
+        pf_klen = 3;
+    } else {
+        pf_kbuf[0] = (unsigned char)(0xF0 | (c >> 18));
+        pf_kbuf[1] = (unsigned char)(0x80 | ((c >> 12) & 0x3F));
+        pf_kbuf[2] = (unsigned char)(0x80 | ((c >> 6) & 0x3F));
+        pf_kbuf[3] = (unsigned char)(0x80 | (c & 0x3F));
+        pf_klen = 4;
+    }
+}
+
+/* Turns a key-down event into bytes in pf_kbuf; false if it gives none. */
+static bool pf_key_bytes(const KEY_EVENT_RECORD *k) {
+    wchar_t ch = k->uChar.UnicodeChar;
+    switch (k->wVirtualKeyCode) {
+    case VK_UP: pf_kput("\033[A"); return true;
+    case VK_DOWN: pf_kput("\033[B"); return true;
+    case VK_RIGHT: pf_kput("\033[C"); return true;
+    case VK_LEFT: pf_kput("\033[D"); return true;
+    case VK_HOME: pf_kput("\033[H"); return true;
+    case VK_END: pf_kput("\033[F"); return true;
+    case VK_INSERT: pf_kput("\033[2~"); return true;
+    case VK_DELETE: pf_kput("\033[3~"); return true;
+    case VK_PRIOR: pf_kput("\033[5~"); return true;
+    case VK_NEXT: pf_kput("\033[6~"); return true;
+    }
+    if (ch == 0) {
+        return false; /* Shift, Ctrl, function keys... */
+    }
+    if (ch >= 0xD800 && ch < 0xDC00) {
+        pf_khigh = ch;
+        return false;
+    }
+    if (ch >= 0xDC00 && ch < 0xE000) {
+        uint32_t c;
+        if (pf_khigh == 0) {
+            return false;
+        }
+        c = 0x10000u + (((uint32_t)pf_khigh - 0xD800u) << 10) + ((uint32_t)ch - 0xDC00u);
+        pf_khigh = 0;
+        pf_kput_code(c);
+        return true;
+    }
+    pf_khigh = 0;
+    pf_kput_code((uint32_t)ch);
+    return true;
+}
+
+int tz_pf_read_byte(int64_t timeout_ms) {
+    HANDLE h = GetStdHandle(STD_INPUT_HANDLE);
+    DWORD start = GetTickCount();
+    LONG ctrl = InterlockedCompareExchange(&pf_ctrl_count, 0, 0);
+    if (pf_kpos < pf_klen) {
+        return pf_kbuf[pf_kpos++];
+    }
+    if (!pf_console(h)) {
+        int r = getc(stdin);
+        return r == EOF ? -1 : r;
+    }
+    for (;;) {
+        INPUT_RECORD rec;
+        DWORD n = 0;
+        DWORD slice = 100;
+        DWORD w;
+        if (timeout_ms >= 0) {
+            DWORD spent = GetTickCount() - start;
+            if ((int64_t)spent >= timeout_ms) {
+                return -2;
+            }
+            if ((int64_t)(timeout_ms - (int64_t)spent) < (int64_t)slice) {
+                slice = (DWORD)(timeout_ms - (int64_t)spent);
+            }
+        }
+        /* waits in slices so that a caught Ctrl-C ends the read */
+        w = WaitForSingleObject(h, slice);
+        if (InterlockedCompareExchange(&pf_ctrl_count, 0, 0) != ctrl) {
+            return 3;
+        }
+        if (w == WAIT_TIMEOUT) {
+            continue;
+        }
+        if (w != WAIT_OBJECT_0 || !ReadConsoleInputW(h, &rec, 1, &n)) {
+            return -1;
+        }
+        if (n == 1 && rec.EventType == KEY_EVENT && rec.Event.KeyEvent.bKeyDown &&
+            pf_key_bytes(&rec.Event.KeyEvent)) {
+            return pf_kbuf[pf_kpos++];
+        }
+    }
+}
+
+void tz_pf_cursor(bool visible) {
+    if (!tz_pf_ansi_terminal(2)) {
+        return;
+    }
+    if (visible) {
+        if (InterlockedExchange(&pf_hidden, 0) != 0) {
+            tz_pf_write(2, tz_str_lit("\033[?25h", 6));
+        }
+    } else if (InterlockedExchange(&pf_hidden, 1) == 0) {
+        pf_term_hooks();
+        fflush(stderr);
+        tz_pf_write(2, tz_str_lit("\033[?25l", 6));
+    }
 }
 
 bool tz_pf_ansi_terminal(int64_t stream) {

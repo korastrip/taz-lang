@@ -241,7 +241,9 @@ for src in "$ROOT"/tests/run/*.tz; do
             h=$(printf '%s' "$h" | tr -d '\r ')
             [ -n "$h" ] || continue
             printf '#include <%s>\n' "$h" >"$TMP/req.c"
-            if [ "$qcc" != cl ] && ! "$qcc" -E "$TMP/req.c" >/dev/null 2>&1; then miss=$h; break; fi
+            if [ "$qcc" = cl ]; then
+                cl -nologo -E "$TMP/req.c" >/dev/null 2>&1 || { miss=$h; break; }
+            elif ! "$qcc" -E "$TMP/req.c" >/dev/null 2>&1; then miss=$h; break; fi
         done <"$ROOT/tests/run/$base.requires"
     fi
     if [ -n "$miss" ]; then

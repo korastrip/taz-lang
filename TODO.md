@@ -87,8 +87,9 @@ Taz est d'abord un langage pour écrire des outils en ligne de commande : ce qui
 - [x] Affichage : `term.table(header, rows)` (largeurs à l'écran, couleurs et UTF-8), `term.progress`, `term.spinner` (stderr, seulement sur un terminal), `term.width()`
 - [x] Signaux : `os.catchinterrupt()` + `os.interrupted()` (sigaction / SetConsoleCtrlHandler), vérifié avec un vrai SIGINT
 - [x] Sorties : `json.print`/`json.eprint`, motif `--json` documenté dans `docs/cli.md`, codes de sortie documentés (0, 1, 2, 101, 130)
-- [ ] Distribution : workflow GitHub réutilisable qui compile un CLI Taz pour macOS (arm64, x86-64), Linux (x86-64, arm64) et Windows et publie une release ; `taz build --static` sous Linux ; doc « publier un CLI »
+- [x] Distribution : workflow GitHub réutilisable qui compile un CLI Taz pour macOS (arm64, x86-64), Linux (x86-64, arm64) et Windows et publie une release ; `taz build --static` sous Linux ; doc « publier un CLI »
 - [x] Exemples complets : `examples/cli_todo.tz` (fichier de tâches), `examples/http_get.tz` (client de l'API GitHub), `examples/gitstat.tz` (pilote git, tableau ou `--json`)
+- [x] Touches et écrans vivants (`tz/term`) : `term.readkey()` (termios brut / événements console Windows ; terminal et curseur restaurés à la sortie, sur panic et sur signal ; décode aussi les octets d'un pipe), `term.pollkey(ms)`, `term.live()`, `term.interactive()`, `term.height()` ; exemples `examples/search.tz` (barre de recherche floue), `menu.tz`, `checklist.tz`, `files.tz` (sélecteur de fichiers), `prompts.tz`, `form.tz` (validation), `loading.tz` (spinner, barres), `timer.tz`, `dashboard.tz` (tableau en direct), `logview.tz` (logs colorés, `--follow`), `pager.tz`
 
 ## Tests
 - [x] Runner, script qualité, fuzzer, script de timing, CI, 123 tests run + 48 tests erreurs

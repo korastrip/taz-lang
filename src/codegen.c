@@ -134,6 +134,28 @@ static bool simple(const char *c) {
     return true;
 }
 
+/* A float or int literal whose value is zero ("0", "0.0", "0e0", "-0.0"). */
+static bool is_zero_lit(const char *c) {
+    const char *p = c;
+    bool digit = false;
+    if (*p == '-') {
+        p++;
+    }
+    for (; *p == '0' || *p == '.'; p++) {
+        digit = digit || *p == '0';
+    }
+    if (*p == 'e' || *p == 'E') {
+        p++;
+        if (*p == '+' || *p == '-') {
+            p++;
+        }
+        while (*p >= '0' && *p <= '9') {
+            p++;
+        }
+    }
+    return digit && *p == '\0';
+}
+
 static bool is_num_lit(const char *c) {
     const char *p = c;
     if (*p == '-') {
@@ -658,6 +680,10 @@ static V binop_text(Node *at, int op, Type *t, char *a, char *b) {
     }
     if (t == ty_float && op == T_PERCENT) {
         return mkv(xfmt("tz_fmod(%s, %s)", a, b), false);
+    }
+    if (t == ty_float && op == T_SLASH && is_zero_lit(b)) {
+        /* MSVC rejects a constant division by zero (C2124); x / 0.0 is inf or nan */
+        return mkv(xfmt("tz_fdiv(%s, %s)", a, b), false);
     }
     if (t == ty_str) {
         switch (op) {
@@ -2063,6 +2089,25 @@ static bool is_entry_main(FnInst *fi) {
     return d->mod->is_entry && !d->recv && str_eq(d->name, "main");
 }
 
+/* True when the C emitted for statement s ends every path with a return
+   (a return, or an if/else chain whose branches all end with one). The
+   fallback return after such a body is unreachable and MSVC warns (C4702). */
+static bool stmt_returns(Node *s);
+
+static bool block_returns(Node *b) {
+    return b && b->list.len > 0 && stmt_returns(b->list.items[b->list.len - 1]);
+}
+
+static bool stmt_returns(Node *s) {
+    if (s->kind == N_RETURN) {
+        return true;
+    }
+    if (s->kind == N_EXPRSTMT && s->a->kind == N_IF) {
+        return s->a->c && block_returns(s->a->b) && block_returns(s->a->c);
+    }
+    return false;
+}
+
 static void gen_fn(Buf *out, FnInst *fi) {
     G g;
     Node *fn = fi->node;
@@ -2099,6 +2144,8 @@ static void gen_fn(Buf *out, FnInst *fi) {
         if (is_res_void(rt)) {
             release_to(&g, LV_FN);
             L(&g, "return tz_res_void_ok();");
+            g.ended = true;
+        } else if (!is_void(rt) && n > 0 && stmt_returns(body->list.items[n - 1])) {
             g.ended = true;
         } else if (!is_void(rt)) {
             /* unreachable (every path returned or panicked); keeps C compilers quiet */

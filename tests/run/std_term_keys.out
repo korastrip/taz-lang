@@ -1,0 +1,34 @@
+key: [a]
+key: [b]
+key: [ ]
+key: [é]
+key: [up]
+key: [down]
+key: [right]
+key: [left]
+key: [home]
+key: [end]
+key: [delete]
+key: [pageup]
+key: [pagedown]
+key: [up]
+key: [up]
+key: [shift-tab]
+key: [esc]
+key: [tab]
+key: [x]
+key: [backspace]
+key: [ctrl-a]
+key: [ctrl-e]
+key: [enter]
+key: [enter]
+key: [esc]
+key: [x]
+key: [q]
+line:  rest of line
+interactive: false height>0: true
+end: none
+poll: none
+日本  x
+ab    y
+é     z
