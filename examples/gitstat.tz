@@ -1,0 +1,87 @@
+#!/usr/bin/env taz
+// A tool that drives another command: a summary of a git repository.
+//   taz run examples/gitstat.tz            authors, last commits, status
+//   taz run examples/gitstat.tz -n 3 --json
+@imp "tz/cli"
+@imp "tz/color"
+@imp "tz/io"
+@imp "tz/json"
+@imp "tz/os"
+@imp "tz/string"
+@imp "tz/term"
+
+// Runs git and returns its output, or the error git printed.
+fn git(args: [str]) -> str! {
+  o = try os.run("git", args)
+  if (o.code != 0) {
+    return err("git {string.join(args, " ")}: {string.trim(o.stderr)}")
+  }
+  string.trimright(o.stdout)
+}
+
+fn main() -> void! {
+  app = cli.app("gitstat", "Summary of the git repository in the current directory")
+  app.int("count", "n", 5, "Number of recent commits")
+  app.bool("json", "", "Print JSON instead of text")
+  m = app.run()
+
+  branch = try git(["rev-parse", "--abbrev-ref", "HEAD"])
+  dirty: [str] = []
+  for (line in string.lines(try git(["status", "--porcelain"]))) {
+    if (line != "") {
+      dirty.push(string.trim(line.slice(3, len(line))))
+    }
+  }
+  authors: [[str]] = []
+  for (line in string.lines(try git(["shortlog", "-sn", "--no-merges", "HEAD"]))) {
+    t = string.trim(line)
+    match (string.find(t, "\t")) {
+      none => {}
+      i => authors.push([string.trim(t.slice(i + 1, len(t))), t.slice(0, i)])
+    }
+  }
+  commits: [[str]] = []
+  for (line in string.lines(try git(["log", "-n", str(m.int("count")), "--format=%h%x09%an%x09%ar%x09%s"]))) {
+    parts = string.split(line, "\t")
+    if (len(parts) == 4) {
+      commits.push(parts)
+    }
+  }
+
+  if (m.bool("json")) {
+    out = json.object()
+    out.set("branch", json.Json.str(branch))
+    out.set("changed", json.strs(dirty))
+    a = json.array()
+    for (row in authors) {
+      o = json.object()
+      o.set("name", json.Json.str(row[0]))
+      o.set("commits", json.Json.int(string.parseint(row[1]).or(0)))
+      a.add(o)
+    }
+    out.set("authors", a)
+    c = json.array()
+    for (row in commits) {
+      o = json.object()
+      o.set("hash", json.Json.str(row[0]))
+      o.set("author", json.Json.str(row[1]))
+      o.set("when", json.Json.str(row[2]))
+      o.set("subject", json.Json.str(row[3]))
+      c.add(o)
+    }
+    out.set("commits", c)
+    json.print(out)
+    return
+  }
+
+  state = if (len(dirty) == 0) { color.green("clean") } else { color.yellow("{len(dirty)} changed") }
+  io.print("{color.bold("branch")} {branch}  {state}")
+  io.print("")
+  io.print(term.table(["AUTHOR", "COMMITS"], authors))
+  io.print("")
+  rows: [[str]] = []
+  for (c in commits) {
+    rows.push([color.yellow(c[0]), c[3], color.gray("{c[1]}, {c[2]}")])
+  }
+  io.print(term.table(["COMMIT", "SUBJECT", "BY"], rows))
+}
