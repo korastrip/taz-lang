@@ -17,6 +17,20 @@ pub fn eprint(s: str) {
   ewrite("\n")
 }
 
+// Formatted output, like C printf (no newline added):
+//   io.printf("%-8s %5.2f\n", name, price)
+// The format is a string literal checked by the compiler: %d %x %o (int),
+// %f %e %g (float), %s %v (any printable value), %% ; flags - 0 + and space,
+// a width and a .precision. Takes any number of arguments after the format.
+pub fn printf(format: str) {
+  write(format)
+}
+
+// printf on stderr.
+pub fn eprintf(format: str) {
+  ewrite(format)
+}
+
 // print with a color style, e.g. io.printc("done", "bold green") (see tz/color
 // for the words). Plain text when stdout is not a terminal.
 pub fn printc(s: str, style: str) {

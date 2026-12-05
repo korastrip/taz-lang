@@ -1,0 +1,18 @@
+@imp "tz/io"
+@imp "tz/string"
+
+enum Kind {
+  file
+  dir
+}
+
+fn main() {
+  name = "café"
+  io.printf("hello %s, %d items, %.2f%%\n", name, 42, 12.3456)
+  io.printf("[%-8s] [%8s] [%.2s]\n", name, name, name)
+  io.printf("[%05d] [%+d] [%x] [%X] [%o] [%5.1f] [%e]\n", 42, 7, 255, 255, 8, 3.14159, 1234.5)
+  io.printf("%s %v %d %s\n", true, Kind.dir, 3, 2.5)
+  s = string.format("%-6s|%4d|", "ab", 12)
+  io.print(s)
+  io.printf("plain\n")
+}

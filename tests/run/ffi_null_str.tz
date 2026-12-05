@@ -1,0 +1,12 @@
+@imp "tz/io"
+@impc "stdlib.h" {
+  fn getenv(name: str) -> str?
+}
+fn main() {
+  io.print(getenv("TAZ_TEST_SURELY_UNSET").or("none"))
+  io.print("PATH set: {getenv("PATH").is_some()}")
+  match (getenv("TAZ_TEST_SURELY_UNSET2")) {
+    none => io.print("no value")
+    u => io.print("value {u}")
+  }
+}

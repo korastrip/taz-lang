@@ -1,0 +1,6 @@
+@imp "tz/io"
+
+fn main() {
+  n = 3
+  io.printf("%d items\n", 2.5)
+}

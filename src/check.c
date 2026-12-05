@@ -506,6 +506,38 @@ static Type *cscalar_named(const char *s) {
     return NULL;
 }
 
+/* "unknown name" hint when an imported module declares the name: members of
+   another file are written module.name, and must be pub there. */
+static char *import_hint(Module *m, const char *name) {
+    int i;
+    for (i = 0; i < m->imports.order.len; i++) {
+        const char *alias = (const char *)m->imports.order.items[i];
+        Module *dep = (Module *)strmap_get(&m->imports, alias);
+        Decl *d = dep ? (Decl *)strmap_get(&dep->decls, name) : NULL;
+        if (!d || d->recv) {
+            continue;
+        }
+        if (d->pub) {
+            return xfmt("'%s' is declared in module '%s': write %s.%s%s", name, alias, alias, name,
+                        d->kind == D_FN || d->kind == D_CFN ? "()" : "");
+        }
+        if (dep->is_std) {
+            continue;
+        }
+        {
+            const char *path = dep->file ? dep->file->path : alias;
+            const char *slash = strrchr(path, '/');
+            const char *bslash = strrchr(path, '\\');
+            if (bslash > slash) {
+                slash = bslash;
+            }
+            return xfmt("'%s' is declared in %s but is not pub: mark it 'pub fn %s' there, then write %s.%s%s", name,
+                        slash ? slash + 1 : path, name, alias, name, d->kind == D_FN || d->kind == D_CFN ? "()" : "");
+        }
+    }
+    return NULL;
+}
+
 static Decl *lookup_type_decl(Module *m, Node *n, const char *qual, const char *name, bool report) {
     Decl *d;
     if (qual) {
@@ -635,7 +667,7 @@ static Type *resolve_type(TCtx *c, Node *n) {
                 if (other) {
                     err_at(n, NULL, "'%s' is not a type", n->name);
                 } else {
-                    err_at(n, NULL, "unknown type '%s'", n->name);
+                    err_at(n, import_hint(c->mod, n->name), "unknown type '%s'", n->name);
                 }
             }
             return ty_error;
@@ -1103,8 +1135,27 @@ static void coerce_or_err(Node *e, Type *target, const char *what) {
 
 /* ---------------------------------------------------------------- expressions */
 
+/* An enum whose variants carry no payload (enum Color { red green }): its
+   values convert to their variant name and the type can be iterated. */
+static bool is_plain_enum(Type *t) {
+    int i;
+    if (!t || t->kind != TY_ENUM) {
+        return false;
+    }
+    type_complete(t);
+    if (t->nvariants == 0) {
+        return false;
+    }
+    for (i = 0; i < t->nvariants; i++) {
+        if (t->variants[i].nfields) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool is_interpolatable(Type *t) {
-    return t == ty_int || t == ty_float || t == ty_bool || t == ty_str || t == ty_error;
+    return t == ty_int || t == ty_float || t == ty_bool || t == ty_str || t == ty_error || is_plain_enum(t);
 }
 
 static const char *op_verb(int op) {
@@ -1559,7 +1610,7 @@ static Type *check_ident(Ctx *c, Node *e) {
         err_at(e, "declare the method as fn Type.name(self)", "'self' is only available in methods");
         return ty_error;
     }
-    err_at(e, NULL, "unknown name '%s'", e->name);
+    err_at(e, import_hint(c->mod, e->name), "unknown name '%s'", e->name);
     return ty_error;
 }
 
@@ -2051,6 +2102,148 @@ static bool is_builtin_fn(const char *s) {
     return false;
 }
 
+/* ---------------------------------------------------------------- formats */
+
+static Node *fmt_text(Node *at, Buf *lit) {
+    Node *n = node_new(N_STR, at->file, at->line, at->col, at->len);
+    n->slen = (int64_t)lit->len;
+    n->sval = (char *)xmalloc(lit->len + 1);
+    memcpy(n->sval, buf_cstr(lit), lit->len + 1);
+    n->type = ty_str;
+    lit->len = 0;
+    return n;
+}
+
+/* io.printf / io.eprintf / string.format: the format must be a string
+   literal; its % specifiers are matched against the arguments here, and the
+   result is an interpolation (N_INTERP, already typed) that builds the text.
+   Specifiers: %d %x %X %o (int), %f %e %g (float), %s %v (any value that can
+   be interpolated), %% ; flags - 0 + space, a width and a .precision. */
+static Node *check_format(Ctx *c, Node *call, NodeList *args, const char *what) {
+    Node *fmt;
+    Node *ip;
+    Buf lit;
+    int ai = 1;
+    int nspec = 0;
+    int64_t i;
+    if (args->len < 1) {
+        err_at(call, xfmt("write %s(\"%%d files\\n\", n)", what), "%s takes a format string and its arguments",
+               what);
+        return NULL;
+    }
+    fmt = args->items[0];
+    if (fmt->kind != N_STR || fmt->paren) {
+        for (i = 0; i < args->len; i++) {
+            check_expr(c, args->items[i], NULL);
+        }
+        err_at(fmt, fmt->kind == N_INTERP ? "use either % specifiers or {expr} interpolation" : NULL,
+               "the format of %s must be a string literal", what);
+        return NULL;
+    }
+    fmt->type = ty_str;
+    ip = node_new(N_INTERP, call->file, call->line, call->col, call->len);
+    buf_init(&lit);
+    for (i = 0; i < fmt->slen; i++) {
+        const char *p = fmt->sval;
+        char flags[8];
+        int nf = 0;
+        int64_t width = -1;
+        int64_t prec = -1;
+        int64_t j;
+        char conv;
+        Node *arg;
+        Type *t;
+        if (p[i] != '%') {
+            buf_putc(&lit, p[i]);
+            continue;
+        }
+        if (i + 1 < fmt->slen && p[i + 1] == '%') {
+            buf_putc(&lit, '%');
+            i++;
+            continue;
+        }
+        j = i + 1;
+        while (j < fmt->slen && p[j] && strchr("-0+ ", p[j])) {
+            if (nf < 6 && !memchr(flags, p[j], (size_t)nf)) {
+                flags[nf++] = p[j];
+            }
+            j++;
+        }
+        flags[nf] = '\0';
+        while (j < fmt->slen && p[j] >= '0' && p[j] <= '9') {
+            width = (width < 0 ? 0 : width) * 10 + (p[j] - '0');
+            if (width > 4096) {
+                width = 4096;
+            }
+            j++;
+        }
+        if (j < fmt->slen && p[j] == '.') {
+            prec = 0;
+            j++;
+            while (j < fmt->slen && p[j] >= '0' && p[j] <= '9') {
+                prec = prec * 10 + (p[j] - '0');
+                if (prec > 4096) {
+                    prec = 4096;
+                }
+                j++;
+            }
+        }
+        conv = j < fmt->slen ? p[j] : '\0';
+        if (!conv || !strchr("dxXofegsv", conv)) {
+            err_at(fmt, "use %d, %x, %f, %.2f, %s or %v; write %% for a percent sign",
+                   "invalid format specifier '%.*s' in %s", (int)(j - i + (conv ? 1 : 0)), p + i, what);
+            i = conv ? j : j - 1;
+            if (ai < args->len) {
+                check_expr(c, args->items[ai++], NULL); /* the argument it was meant for */
+            }
+            continue;
+        }
+        i = j;
+        nspec++;
+        if (ai >= args->len) {
+            err_at(fmt, NULL, "%s: the format has more %% specifiers than arguments", what);
+            continue;
+        }
+        arg = args->items[ai++];
+        t = check_expr(c, arg, NULL);
+        if (t != ty_error) {
+            if (strchr("dxXo", conv) && t != ty_int) {
+                err_at(arg, t == ty_float ? "convert with int(x), or use %f" : NULL, "%%%c expects an int, found %s",
+                       conv, tn(t));
+            } else if (strchr("feg", conv) && t != ty_float) {
+                err_at(arg, t == ty_int ? "convert with float(n), or use %d" : NULL, "%%%c expects a float, found %s",
+                       conv, tn(t));
+            } else if (strchr("sv", conv) && !is_interpolatable(t)) {
+                err_at(arg, t->kind == TY_OPT ? "unwrap it first with match or .or(default)" : NULL,
+                       "cannot format a value of type %s", tn(t));
+            }
+        }
+        nl_push(&ip->list, fmt_text(fmt, &lit));
+        if (nf == 0 && width < 0 && prec < 0 && (conv == 's' || conv == 'v' || (conv == 'd' && t == ty_int))) {
+            nl_push(&ip->list, arg);
+        } else {
+            Node *w = node_new(N_CALL, arg->file, arg->line, arg->col, arg->len);
+            w->ck = CK_BUILTIN;
+            w->bi = BI_FMT;
+            w->name = xstrdup(flags);
+            w->ival = width > 0 ? (uint64_t)width : 0;
+            w->idx = (int)prec;
+            w->op = conv;
+            w->type = ty_str;
+            nl_push(&w->list, arg);
+            nl_push(&ip->list, w);
+        }
+    }
+    for (; ai < args->len; ai++) {
+        check_expr(c, args->items[ai], NULL);
+        err_at(args->items[ai], NULL, "%s: argument %d has no %% specifier in the format (%d specifier%s)", what,
+               ai, nspec, nspec == 1 ? "" : "s");
+    }
+    nl_push(&ip->list, fmt_text(fmt, &lit));
+    ip->type = ty_str;
+    return ip;
+}
+
 static Type *check_call(Ctx *c, Node *e, Type *expect) {
     Node *f = e->a;
     if (f->kind == N_IDENT && !f->paren) {
@@ -2083,12 +2276,33 @@ static Type *check_call(Ctx *c, Node *e, Type *expect) {
             err_at(f, NULL, "'%s' is a module, not a function", f->name);
             return ty_error;
         }
-        err_at(f, NULL, "unknown function '%s'", f->name);
+        err_at(f, import_hint(c->mod, f->name), "unknown function '%s'", f->name);
         return ty_error;
     }
     if (f->kind == N_FIELD) {
         Module *m = as_module(c, f->a);
         Decl *td;
+        if (m && m->is_std &&
+            ((str_eq(m->name, "io") && (str_eq(f->name, "printf") || str_eq(f->name, "eprintf"))) ||
+             (str_eq(m->name, "string") && str_eq(f->name, "format")))) {
+            Node *ip = check_format(c, e, &e->list, xfmt("%s.%s", m->name, f->name));
+            if (!ip) {
+                return m->name[0] == 'i' ? ty_void : ty_str;
+            }
+            if (m->name[0] == 'i') {
+                e->ck = CK_BUILTIN;
+                e->bi = BI_WRITE;
+                e->op = f->name[0] == 'e' ? 2 : 1;
+                memset(&e->list, 0, sizeof e->list);
+                nl_push(&e->list, ip);
+                return ty_void;
+            }
+            e->kind = N_INTERP;
+            e->a = NULL;
+            e->ck = CK_NONE;
+            e->list = ip->list;
+            return ty_str;
+        }
         if (m) {
             Decl *d = (Decl *)strmap_get(&m->decls, f->name);
             if (!d || (d->kind != D_FN && d->kind != D_CFN)) {
@@ -2266,7 +2480,7 @@ static Type *check_structlit(Ctx *c, Node *e, Type *expect) {
     bool *seen;
     if (!d || d->kind != D_STRUCT) {
         if (!d && e->a->kind == N_IDENT) {
-            err_at(e->a, NULL, "unknown struct '%s'", e->a->name);
+            err_at(e->a, import_hint(c->mod, e->a->name), "unknown struct '%s'", e->a->name);
         } else {
             err_at(e->a, NULL, "'%s' is not a struct", e->a->kind == N_IDENT ? e->a->name : e->a->name);
         }
@@ -3220,8 +3434,38 @@ static Type *check_block(Ctx *c, Node *b, Type *expect, int mode) {
     return t;
 }
 
+/* for (t in Color): the loop runs over the list [Color.red, Color.green, ...]. */
+static bool rewrite_enum_loop(Ctx *c, Node *s) {
+    Decl *td = as_type_decl(c, s->a);
+    Type *et;
+    Node *lst;
+    int i;
+    if (!td || td->kind != D_ENUM) {
+        return true;
+    }
+    if (td->ntparams) {
+        err_at(s->a, NULL, "cannot iterate over the generic enum '%s'", td->name);
+        return false;
+    }
+    et = decl_type_noargs(td);
+    if (!is_plain_enum(et)) {
+        err_at(s->a, "only an enum whose variants have no fields can be iterated",
+               "cannot iterate over enum '%s'", td->name);
+        return false;
+    }
+    lst = node_new(N_LIST, s->a->file, s->a->line, s->a->col, s->a->len);
+    for (i = 0; i < et->nvariants; i++) {
+        Node *v = node_new(N_FIELD, s->a->file, s->a->line, s->a->col, s->a->len);
+        v->a = node_clone(s->a);
+        v->name = et->variants[i].name;
+        nl_push(&lst->list, v);
+    }
+    s->a = lst;
+    return true;
+}
+
 static void check_for(Ctx *c, Node *s) {
-    Type *it = check_expr(c, s->a, NULL);
+    Type *it = rewrite_enum_loop(c, s) ? check_expr(c, s->a, NULL) : ty_error;
     Type *vt = ty_error;
     Type *kt = NULL;
     push_scope(c, false);
@@ -3612,9 +3856,14 @@ static void check_fn_body(FnInst *fi) {
 
 /* ---------------------------------------------------------------- program */
 
+bool check_module_ok = false;
+
 static void check_main(Module *m) {
     Decl *d = (Decl *)strmap_get(&m->decls, "main");
     FnInst *fi;
+    if (!d && check_module_ok) {
+        return; /* taz check on a file meant to be imported */
+    }
     if (!d || d->kind != D_FN) {
         diag_error(m->file, 1, 1, 1, "add fn main() { ... }", "program has no main function");
         return;

@@ -15,12 +15,39 @@ C must be touched) is `runtime/tz_<name>.{h,c}`, and every OS-specific call live
 | `print(s: str)` | write `s` and a newline to stdout |
 | `eprint(s: str)` | write `s` and a newline to stderr (stdout is flushed first) |
 | `printc(s: str, style: str)` / `eprintc(s: str, style: str)` | same with a color style (`"bold green"`, see tz/color); plain text when the stream is not a terminal |
+| `printf(format, args...)` | formatted output on stdout, no newline added (see below) |
+| `eprintf(format, args...)` | same on stderr |
 | `write(s: str)` | write `s` to stdout, no newline |
 | `ewrite(s: str)` | write `s` to stderr, no newline |
 | `flush()` | flush stdout and stderr |
 | `input(prompt: str) -> str?` | print `prompt`, read one line; `none` at end of input |
 | `readline() -> str!` | read one line (without `\n` / `\r\n`); error `end of input` at EOF |
 | `readall() -> str!` | read the rest of stdin |
+
+### Formats (`io.printf`, `io.eprintf`, `string.format`)
+
+```
+io.printf("%-8s %5.2f\n", name, price)     // "apples    1.50"
+label = string.format("%03d/%d", i, total)  // "007/120"
+```
+
+The format is a string literal; the compiler checks the number and the types of
+the arguments against it and turns the call into an interpolation, so there is
+no runtime parsing.
+
+| Specifier | Argument | Output |
+|---|---|---|
+| `%d` | int | decimal |
+| `%x` `%X` `%o` | int | hexadecimal (lower / upper case), octal |
+| `%f` | float | fixed point, 6 decimals unless a precision is given (`%.2f`) |
+| `%e` `%g` | float | exponent notation, shortest of `%f`/`%e` |
+| `%s` `%v` | int, float, bool, str, enum without payload | the same text as `str(x)`; a precision cuts it (`%.3s`) |
+| `%%` | none | a percent sign |
+
+Between `%` and the letter: flags `-` (align left), `0` (pad numbers with zeros),
+`+` (always print the sign), space, then a width and a `.precision`. Widths count
+UTF-8 characters for `%s`. `%d` with a float or `%f` with an int is a compile
+error (convert with `float(n)` / `int(x)`).
 
 On a Windows console, output is written as UTF-16 (`WriteConsoleW`) and input read
 with `ReadConsoleW`, so UTF-8 text displays correctly without changing the code page.
@@ -200,6 +227,7 @@ the pad functions count UTF-8 characters (an invalid byte counts as one characte
 
 | Function | Description |
 |---|---|
+| `format(format, args...) -> str` | formatted text, same specifiers as `io.printf` |
 | `in(s: str, sub: str) -> bool` | `sub` occurs in `s` |
 | `prefix(s: str, p: str) -> bool` / `suffix(s: str, p: str) -> bool` | starts / ends with |
 | `cutprefix(s: str, p: str) -> str` / `cutsuffix(s: str, p: str) -> str` | `s` without the prefix/suffix (unchanged if absent) |

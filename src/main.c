@@ -325,18 +325,157 @@ static uint64_t hash_build(Emitted *em, const char *cc, const char *flags) {
 
 /* ------------------------------------------------------------ commands */
 
+/* ------------------------------------------------------------ styling */
+
+static bool color_out = false; /* stdout takes ANSI colors */
+static bool color_err = false;
+
+static const char *st(bool on, const char *code) {
+    return on ? code : "";
+}
+
+#define C_RESET "\033[0m"
+#define C_BOLD "\033[1m"
+#define C_DIM "\033[2m"
+#define C_RED "\033[1;31m"
+#define C_GREEN "\033[1;32m"
+#define C_CYAN "\033[36m"
+#define C_ORANGE "\033[38;2;255;107;44m"
+#define C_AMBER "\033[38;2;255;179;71m"
+
+/* The logo: an amber bar over an orange triangle, in half blocks. */
+static void logo(FILE *f, bool c, const char *line1, const char *line2) {
+    fprintf(f, "  %s\xe2\x96\x80\xe2\x96\x80\xe2\x96\x80\xe2\x96\x80\xe2\x96\x80\xe2\x96\x80\xe2\x96\x80%s   %s\n",
+            st(c, C_AMBER), st(c, C_RESET), line1);
+    fprintf(f, "  %s\xe2\x96\x80\xe2\x96\x88\xe2\x96\x88\xe2\x96\x88\xe2\x96\x88\xe2\x96\x88\xe2\x96\x80%s   %s\n",
+            st(c, C_ORANGE), st(c, C_RESET), line2);
+    fprintf(f, "  %s  \xe2\x96\x80\xe2\x96\x88\xe2\x96\x80  %s\n\n", st(c, C_ORANGE), st(c, C_RESET));
+}
+
+static void help_to(FILE *f, bool c) {
+    static const char *const cmds[][2] = {
+        {"run [file.tz] [args]", "compile (cached) and run; ./main.tz by default"},
+        {"build [file.tz] -o app", "optimized native binary (--chaos, --static)"},
+        {"check [file.tz]", "parse and type-check only"},
+        {"new <name>", "create a project folder with main.tz"},
+        {"test [dir]", "run every *_test.tz"},
+        {"emit file.tz -o dir", "write the generated C and the runtime"},
+        {"bind header.h [-o out.tz]", "Taz declarations for a C header"},
+        {"lsp", "language server for editors (errors, completion, hover)"},
+        {"version", "print the version"},
+    };
+    size_t i;
+    logo(f, c, xfmt("%staz%s %s%s%s", st(c, C_BOLD), st(c, C_RESET), st(c, C_DIM), TAZ_VERSION, st(c, C_RESET)),
+         xfmt("%sa small language for command-line tools, compiled to C%s", st(c, C_DIM), st(c, C_RESET)));
+    fprintf(f, "%sUsage%s\n  taz <command> [file.tz] [args...]\n  taz file.tz [args...]%s      same as run (for #!/usr/bin/env taz)%s\n\n",
+            st(c, C_BOLD), st(c, C_RESET), st(c, C_DIM), st(c, C_RESET));
+    fprintf(f, "%sCommands%s\n", st(c, C_BOLD), st(c, C_RESET));
+    for (i = 0; i < sizeof cmds / sizeof cmds[0]; i++) {
+        fprintf(f, "  %s%-27s%s %s\n", st(c, C_CYAN), cmds[i][0], st(c, C_RESET), cmds[i][1]);
+    }
+    fprintf(f, "\n%sExamples%s\n", st(c, C_BOLD), st(c, C_RESET));
+    fprintf(f, "  taz new hello && cd hello && taz run\n  taz build -o hello\n  taz run tool.tz --verbose\n\n");
+    fprintf(f, "%sEnvironment%s  TAZ_CC (C compiler), TAZ_CACHE_DIR, TAZ_HOME, NO_COLOR\n", st(c, C_BOLD),
+            st(c, C_RESET));
+}
+
 static int usage(void) {
-    fputs("usage: taz run file.tz [args...]     compile (cached) and run\n"
-          "       taz file.tz [args...]         same as run (for #!/usr/bin/env taz)\n"
-          "       taz build file.tz -o app [--chaos] [--static]\n"
-          "       taz emit file.tz -o dir\n"
-          "       taz check file.tz\n"
-          "       taz bind header.h [-o out.tz]  Taz declarations for a C header\n"
-          "       taz lsp                       language server (diagnostics) on stdin/stdout\n"
-          "       taz test [dir]                run every *_test.tz\n"
-          "       taz --version\n",
-          stderr);
+    help_to(stderr, color_err);
     return 2;
+}
+
+/* The file to compile when the command line names none: ./main.tz. */
+static const char *default_entry(void) {
+    if (sys_exists("main.tz")) {
+        return "main.tz";
+    }
+    fprintf(stderr, "%staz: error:%s no file given and no main.tz in this folder\n"
+                    "%shint:%s run a file with taz run tool.tz, or start a project with taz new <name>\n",
+            st(color_err, C_RED), st(color_err, C_RESET), st(color_err, C_CYAN), st(color_err, C_RESET));
+    return NULL;
+}
+
+static const char *base_name(const char *path) {
+    const char *s = strrchr(path, '/');
+    const char *b = strrchr(path, '\\');
+    if (b > s) {
+        s = b;
+    }
+    return s ? s + 1 : path;
+}
+
+/* taz build without -o: the program is named after its file, or after the
+   project folder for main.tz. */
+static char *default_output(const char *src) {
+    const char *b = base_name(src);
+    char *name;
+    if (str_eq(b, "main.tz")) {
+        char *dir = xstrndup(src, (size_t)(b - src));
+        if (!dir[0]) {
+            dir = sys_cwd();
+        } else {
+            dir[strlen(dir) - 1] = '\0';
+            if (!dir[0]) {
+                dir = sys_cwd();
+            }
+        }
+        name = xstrdup(base_name(dir));
+        if (!name[0] || str_eq(name, ".")) {
+            name = xstrdup("app");
+        }
+    } else {
+        name = xstrdup(b);
+        if (str_ends(name, ".tz")) {
+            name[strlen(name) - 3] = '\0';
+        }
+    }
+    return xfmt("%s%s", name, sys_exe_suffix());
+}
+
+static long file_size(const char *path) {
+    FILE *f = fopen(path, "rb");
+    long n;
+    if (!f) {
+        return -1;
+    }
+    if (fseek(f, 0, SEEK_END) != 0) {
+        fclose(f);
+        return -1;
+    }
+    n = ftell(f);
+    fclose(f);
+    return n;
+}
+
+static int edit_distance(const char *a, const char *b) {
+    int la = (int)strlen(a);
+    int lb = (int)strlen(b);
+    int row[64];
+    int i;
+    int j;
+    if (la > 60 || lb > 60) {
+        return 99;
+    }
+    for (j = 0; j <= lb; j++) {
+        row[j] = j;
+    }
+    for (i = 1; i <= la; i++) {
+        int prev = row[0];
+        row[0] = i;
+        for (j = 1; j <= lb; j++) {
+            int cur = row[j];
+            int best = prev + (a[i - 1] == b[j - 1] ? 0 : 1);
+            if (row[j] + 1 < best) {
+                best = row[j] + 1;
+            }
+            if (row[j - 1] + 1 < best) {
+                best = row[j - 1] + 1;
+            }
+            row[j] = best;
+            prev = cur;
+        }
+    }
+    return row[lb];
 }
 
 static int compile_fail(void) {
@@ -350,6 +489,7 @@ static int cmd_check(int argc, char **argv) {
     const char *src = NULL;
     const char *diags = NULL;
     const char *textfile = NULL;
+    const char *symbols = NULL;
     FILE *df = NULL;
     bool ok;
     int i;
@@ -358,15 +498,18 @@ static int cmd_check(int argc, char **argv) {
             diags = argv[++i];
         } else if (str_eq(argv[i], "--text") && i + 1 < argc) {
             textfile = argv[++i];
+        } else if (str_eq(argv[i], "--symbols") && i + 1 < argc) {
+            symbols = argv[++i];
         } else if (!src) {
             src = argv[i];
         } else {
             return usage();
         }
     }
-    if (!src) {
-        return usage();
+    if (!src && !(src = default_entry())) {
+        return 2;
     }
+    check_module_ok = !str_eq(base_name(src), "main.tz") && !str_ends(src, "_test.tz");
     if (diags) {
         df = fopen(diags, "wb");
         if (!df) {
@@ -391,6 +534,13 @@ static int cmd_check(int argc, char **argv) {
     }
     if (df) {
         fclose(df);
+    }
+    if (symbols) {
+        FILE *sf = fopen(symbols, "wb");
+        if (sf) {
+            lsp_dump_symbols(sf);
+            fclose(sf);
+        }
     }
     if (!ok) {
         return diag_errors ? 1 : 2;
@@ -442,8 +592,11 @@ static int cmd_build(int argc, char **argv) {
             return usage();
         }
     }
-    if (!src || !out) {
-        return usage();
+    if (!src && !(src = default_entry())) {
+        return 2;
+    }
+    if (!out) {
+        out = default_output(src);
     }
     if (!compile_to_c(src, &em)) {
         return compile_fail();
@@ -468,7 +621,20 @@ static int cmd_build(int argc, char **argv) {
     if (!write_files(dir, &em)) {
         return 1;
     }
-    return cc_build(cc, dir, &em, out, true, chaos) ? 0 : 1;
+    if (!cc_build(cc, dir, &em, out, true, chaos)) {
+        return 1;
+    }
+    if (color_err) {
+        long size = file_size(out);
+        fprintf(stderr, "  %s\xe2\x9c\x93%s built %s%s%s", st(true, C_GREEN), st(true, C_RESET), st(true, C_BOLD), out,
+                st(true, C_RESET));
+        if (size >= 0) {
+            fprintf(stderr, " %s(%ld KB%s%s)%s", st(true, C_DIM), (size + 1023) / 1024, chaos ? ", chaos" : "",
+                    link_static ? ", static" : "", st(true, C_RESET));
+        }
+        fputc('\n', stderr);
+    }
+    return 0;
 }
 
 static int cmd_run(int argc, char **argv) {
@@ -476,8 +642,21 @@ static int cmd_run(int argc, char **argv) {
     const char *cc;
     char *base;
     char *exe;
-    if (argc < 1) {
-        return usage();
+    if (argc < 1 || !str_ends(argv[0], ".tz")) {
+        /* taz run [args]: the project's main.tz, every argument goes to it */
+        const char *entry = default_entry();
+        char **nargv;
+        int k;
+        if (!entry) {
+            return 2;
+        }
+        nargv = (char **)xcalloc((size_t)argc + 2, sizeof(char *));
+        nargv[0] = (char *)entry;
+        for (k = 0; k < argc; k++) {
+            nargv[k + 1] = argv[k];
+        }
+        argc++;
+        argv = nargv;
     }
     if (!compile_to_c(argv[0], &em)) {
         return compile_fail();
@@ -530,27 +709,97 @@ static int cmd_test(int argc, char **argv) {
         args[2] = f;
         args[3] = NULL;
         rc = sys_run(args);
-        printf("%s %s\n", rc == 0 ? "PASS" : "FAIL", f);
+        printf("%s%s%s %s\n", st(color_out, rc == 0 ? C_GREEN : C_RED), rc == 0 ? "PASS" : "FAIL",
+               st(color_out, C_RESET), f);
         if (rc != 0) {
             failed++;
         }
     }
-    printf("%d passed, %d failed\n", files.len - failed, failed);
+    printf("%s%d passed%s, %s%d failed%s\n", st(color_out && files.len - failed, C_GREEN), files.len - failed,
+           st(color_out, C_RESET), st(color_out && failed, C_RED), failed, st(color_out, C_RESET));
     return failed ? 1 : 0;
 }
 
-int main(int argc, char **argv) {
-    sys_init();
-    if (argc < 2) {
-        return usage();
+/* taz new NAME: a project folder with a main.tz that imports a second file. */
+static int cmd_new(int argc, char **argv) {
+    const char *name;
+    const char *b;
+    char *p;
+    if (argc != 1 || argv[0][0] == '-') {
+        fprintf(stderr, "usage: taz new <name>\n");
+        return 2;
     }
-    if (str_eq(argv[1], "--version") || str_eq(argv[1], "version")) {
+    name = argv[0];
+    b = base_name(name);
+    if (sys_exists(xfmt("%s/main.tz", name))) {
+        fprintf(stderr, "%staz: error:%s %s/main.tz already exists\n", st(color_err, C_RED), st(color_err, C_RESET),
+                name);
+        return 1;
+    }
+    if (!sys_mkdirs(name)) {
+        fprintf(stderr, "%staz: error:%s cannot create the folder '%s'\n", st(color_err, C_RED),
+                st(color_err, C_RESET), name);
+        return 1;
+    }
+    p = xfmt("@imp \"tz/io\"\n@imp \"tz/os\"\n@imp \"./greet\"\n\n"
+             "fn main() {\n"
+             "  args = os.args()\n"
+             "  who = if (len(args) > 0) { args[0] } else { \"world\" }\n"
+             "  io.print(greet.hello(who))\n"
+             "}\n");
+    if (!write_file(xfmt("%s/main.tz", name), p, strlen(p)) ||
+        !write_file(xfmt("%s/greet.tz", name),
+                    "// Imported by main.tz with @imp \"./greet\". Only pub declarations\n"
+                    "// are visible from other files.\n\n"
+                    "// The greeting for someone.\n"
+                    "pub fn hello(name: str) -> str {\n"
+                    "  \"Hello, {name}!\"\n"
+                    "}\n",
+                    strlen("// Imported by main.tz with @imp \"./greet\". Only pub declarations\n"
+                           "// are visible from other files.\n\n"
+                           "// The greeting for someone.\n"
+                           "pub fn hello(name: str) -> str {\n"
+                           "  \"Hello, {name}!\"\n"
+                           "}\n")) ||
+        !write_file(xfmt("%s/taz.toml", name),
+                    "# C libraries to link, e.g. links = [\"sqlite3\"] (see taz.toml in the docs)\n",
+                    strlen("# C libraries to link, e.g. links = [\"sqlite3\"] (see taz.toml in the docs)\n")) ||
+        !write_file(xfmt("%s/.gitignore", name), xfmt("/%s\n", b), strlen(b) + 2)) {
+        fprintf(stderr, "%staz: error:%s cannot write the project files\n", st(color_err, C_RED),
+                st(color_err, C_RESET));
+        return 1;
+    }
+    printf("  %s\xe2\x9c\x93%s created %s%s/%s\n\n", st(color_out, C_GREEN), st(color_out, C_RESET),
+           st(color_out, C_BOLD), name, st(color_out, C_RESET));
+    printf("    %s/main.tz     the program (starts at fn main)\n", name);
+    printf("    %s/greet.tz    a second file, imported with @imp \"./greet\"\n", name);
+    printf("    %s/taz.toml    C libraries to link, if any\n\n", name);
+    printf("  %scd %s && taz run%s\n", st(color_out, C_CYAN), name, st(color_out, C_RESET));
+    return 0;
+}
+
+int main(int argc, char **argv) {
+    static const char *const commands[] = {"run", "build", "check", "new", "test", "emit", "bind", "lsp",
+                                           "version", "help", NULL};
+    int i;
+    sys_init();
+    color_out = sys_color(1);
+    color_err = sys_color(2);
+    diag_color = color_err;
+    if (argc < 2) {
+        help_to(stdout, color_out);
+        return 0;
+    }
+    if (str_eq(argv[1], "--version") || str_eq(argv[1], "-V") || str_eq(argv[1], "version")) {
         printf("taz %s\n", TAZ_VERSION);
         return 0;
     }
     if (str_eq(argv[1], "-h") || str_eq(argv[1], "--help") || str_eq(argv[1], "help")) {
-        usage();
+        help_to(stdout, color_out);
         return 0;
+    }
+    if (str_eq(argv[1], "new")) {
+        return cmd_new(argc - 2, argv + 2);
     }
     if (str_eq(argv[1], "check")) {
         return cmd_check(argc - 2, argv + 2);
@@ -582,6 +831,14 @@ int main(int argc, char **argv) {
     if (str_ends(argv[1], ".tz")) {
         return cmd_run(argc - 1, argv + 1);
     }
-    fprintf(stderr, "taz: unknown command '%s'\n", argv[1]);
-    return usage();
+    fprintf(stderr, "%staz: error:%s unknown command '%s'\n", st(color_err, C_RED), st(color_err, C_RESET), argv[1]);
+    for (i = 0; commands[i]; i++) {
+        if (edit_distance(argv[1], commands[i]) <= 2) {
+            fprintf(stderr, "%shint:%s did you mean 'taz %s'?\n", st(color_err, C_CYAN), st(color_err, C_RESET),
+                    commands[i]);
+            return 2;
+        }
+    }
+    fprintf(stderr, "%shint:%s taz help lists the commands\n", st(color_err, C_CYAN), st(color_err, C_RESET));
+    return 2;
 }

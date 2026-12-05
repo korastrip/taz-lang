@@ -27,6 +27,48 @@ void sys_init(void) {
 #endif
 }
 
+bool sys_color(int fd) {
+    const char *nc = getenv("NO_COLOR");
+    const char *term = getenv("TERM");
+    if (nc && nc[0]) {
+        return false;
+    }
+    if (getenv("FORCE_COLOR") && getenv("FORCE_COLOR")[0]) {
+        return true;
+    }
+#ifdef _WIN32
+    (void)term;
+    {
+        HANDLE h = GetStdHandle(fd == 1 ? STD_OUTPUT_HANDLE : STD_ERROR_HANDLE);
+        DWORD mode = 0;
+        if (!_isatty(fd == 1 ? 1 : 2) || !GetConsoleMode(h, &mode)) {
+            return false;
+        }
+        /* 0x0004: ENABLE_VIRTUAL_TERMINAL_PROCESSING (Windows 10 and later) */
+        return SetConsoleMode(h, mode | 0x0004) != 0;
+    }
+#else
+    if (term && str_eq(term, "dumb")) {
+        return false;
+    }
+    return isatty(fd == 1 ? 1 : 2) != 0;
+#endif
+}
+
+char *sys_cwd(void) {
+    char buf[4096];
+#ifdef _WIN32
+    if (_getcwd(buf, (int)sizeof buf)) {
+        return xstrdup(buf);
+    }
+#else
+    if (getcwd(buf, sizeof buf)) {
+        return xstrdup(buf);
+    }
+#endif
+    return xstrdup(".");
+}
+
 void sys_binary_stdin(void) {
 #ifdef _WIN32
     (void)_setmode(_fileno(stdin), _O_BINARY);

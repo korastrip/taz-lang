@@ -112,3 +112,12 @@ Taz est d'abord un langage pour écrire des outils en ligne de commande : ce qui
 ## Docs
 - [x] `README.md` : installation + tour de 5 minutes (exemples vérifiés)
 - [x] Garder `DESIGN.md` à jour
+
+## Outillage et confort (2026-12-05)
+- [x] LSP : complétion (mots-clés et snippets, builtins, fonctions/structs/enums/constantes du fichier, variables locales typées, membres des modules importés, champs et méthodes après `p.`, méthodes des listes/maps/str/optionnels, variantes après `Color.`, chemins dans `@imp "`), import automatique des fichiers du projet, hover avec la doc `//`, aide à la signature, aller à la définition (`taz check --symbols`) ; test `tests/lsp/session.py`
+- [x] `for (c in Color)` sur un enum sans payload, `str(c)` / `"{c}"` donnent le nom de la variante (`tests/run/core_enum_iter`)
+- [x] `io.printf`, `io.eprintf`, `string.format` avec spécificateurs vérifiés à la compilation (`tests/run/std_printf`, `tests/errors/printf_types`)
+- [x] Projets multi-fichiers : `taz new <nom>`, `taz run` / `taz build` / `taz check` sans fichier utilisent `./main.tz`
+- [x] CLI : aide avec logo, diagnostics et `taz test` en couleur sur un terminal (`NO_COLOR`), suggestion pour une commande mal tapée, résumé après `taz build`
+- [x] Logo (`assets/logo.svg`, `assets/logo-wordmark.svg`)
+- [ ] Site de doc Fumadocs FR/EN (`website/`)

@@ -1,0 +1,4 @@
+printf_types.tz:5:27: error: %d expects an int, found float
+      io.printf("%d items\n", 2.5)
+                              ^~~
+hint: convert with int(x), or use %f

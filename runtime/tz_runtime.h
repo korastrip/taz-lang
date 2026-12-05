@@ -267,6 +267,13 @@ tz_str tz_strbuf_finish(tz_strbuf *b);
 
 /* Builtin print(x): writes s and a newline to stdout. */
 void tz_rt_println(tz_str s);
+void tz_rt_write(tz_str s, int64_t fd); /* io.printf (fd 1) and io.eprintf (fd 2) */
+
+/* One %-specifier of io.printf / string.format, checked by the compiler.
+   flags is a subset of "-0+ ", width and prec are -1 when absent. */
+tz_str tz_fmt_int(int64_t v, const char *flags, int64_t width, int64_t prec, int64_t conv);
+tz_str tz_fmt_float(double v, const char *flags, int64_t width, int64_t prec, int64_t conv);
+tz_str tz_fmt_str(tz_str s, const char *flags, int64_t width, int64_t prec);
 /* Exit code of a `fn main() -> void!`: prints "error: <msg>" on failure and
    releases err. */
 int tz_rt_main_result(bool ok, tz_str err);

@@ -1,4 +1,4 @@
-initialize: {"textDocumentSync": {"change": 1, "openClose": true, "save": {"includeText": false}}}
+initialize: {"completionProvider": {"triggerCharacters": [".", "\"", "/", "@"]}, "definitionProvider": true, "hoverProvider": true, "signatureHelpProvider": {"triggerCharacters": ["(", ","]}, "textDocumentSync": {"change": 1, "openClose": true, "save": {"includeText": false}}}
 didOpen, semicolons:
   3:10-3:11 unexpected ';' | hint: Taz statements end at the end of the line
   7:19-7:20 unexpected ';' | hint: Taz statements end at the end of the line
@@ -10,6 +10,38 @@ error in an imported module:
   0:0-0:0 in util.tz:2:3: 'helper' must return int, found str
 valid:
   (none)
+program for completion:
+  (none)
+typing p.:
+  23:0-23:1 expected a field or method name after '.', found '}'
+complete p.: ['x', 'y', 'norm']
+typing io.pr:
+  22:5-22:7 module 'io' has no member 'pr'
+complete io. (functions): ['write', 'ewrite', 'flush', 'readline', 'readall', 'print', 'eprint', 'printf', 'eprintf', 'printc', 'eprintc', 'input']
+typing names.:
+  23:0-23:1 expected a field or method name after '.', found '}'
+complete names.: ['push', 'pop', 'insert', 'remove', 'clear', 'slice', 'contains']
+typing Color.:
+  23:0-23:1 expected a field or method name after '.', found '}'
+complete Color.: ['red', 'green']
+typing n:
+  22:2-22:3 unknown name 'n'
+complete n (variables): ['names', 'p']
+typing @imp:
+  0:5-0:6 unterminated string literal | hint: close it with '"' on the same line; use \n for a newline
+  0:0-0:6 invalid import path '' | hint: use "tz/name" for standard modules or "./file" for local files
+complete @imp: ['tz/chaos', 'tz/cli', 'tz/color', 'tz/fs', 'tz/http', 'tz/io', 'tz/json', 'tz/math', 'tz/os', 'tz/sqlite', 'tz/string', 'tz/term', 'tz/time', './util']
+program again:
+  (none)
+hover norm: ```taz
+fn Point.norm(self) -> int
+```
+
+Squared norm.
+hover p: ```taz
+p: Point
+```
+definition norm: {'line': 9, 'character': 0}
 didClose:
   (none)
 unsupported request: -32601

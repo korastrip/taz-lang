@@ -20,6 +20,7 @@ const char *src_line(SrcFile *f, int line, int *len_out);
 
 extern int diag_errors;
 extern bool diag_quiet;
+extern bool diag_color; /* ANSI colors on stderr (a terminal, NO_COLOR unset) */
 extern FILE *diag_machine; /* when set, diagnostics are written there, one per line (taz lsp) */
 void diag_error(SrcFile *f, int line, int col, int len, const char *hint, const char *fmt, ...);
 void diag_plain(const char *fmt, ...); /* "taz: error: ..." without location */
@@ -121,6 +122,8 @@ enum {
     BI_NONE,
     BI_LEN, BI_STR, BI_INT, BI_FLOAT, BI_OK, BI_ERR, BI_PRINT, BI_ASSERT, BI_PANIC,
     BI_SOME,
+    BI_FMT,   /* one %-specifier of a format, Node.name = flags, ival = width, idx = precision, op = conversion */
+    BI_WRITE, /* io.printf / io.eprintf: write a str without newline, Node.op = 1 or 2 */
     /* methods */
     BM_PUSH, BM_POP, BM_INSERT, BM_REMOVE, BM_CLEAR, BM_SLICE, BM_CONTAINS,
     BM_GET, BM_HAS, BM_KEYS, BM_VALUES, BM_DEL,
@@ -350,8 +353,13 @@ bool load_program(const char *path);
    still used for diagnostics and to resolve "./" imports. */
 bool load_program_text(const char *path, char *text, size_t len);
 int lsp_main(const char *self); /* taz lsp: language server on stdin/stdout */
+void lsp_dump_symbols(FILE *f); /* taz check --symbols: what completion and hover need */
 bool load_project_file(const char *entry_path); /* taz.toml next to the entry file */
 bool check_program(void);
+/* taz check on a file that has no fn main: check it as a module that other
+   files import instead of reporting a missing main (not for main.tz and
+   *_test.tz, which are programs). */
+extern bool check_module_ok;
 Type *resolve_c_type(Decl *d, Node *tnode); /* type of an @impc declaration (C scalars kept) */
 char *c_ident(const char *name);
 

@@ -1,0 +1,7 @@
+@imp "tz/io"
+@impc "stdlib.h" {
+  fn getenv(name: str) -> str
+}
+fn main() {
+  io.print("[{getenv("TAZ_TEST_SURELY_UNSET")}]")
+}

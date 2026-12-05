@@ -472,6 +472,120 @@ void tz_rt_println(tz_str s) {
     fputc('\n', stdout);
 }
 
+void tz_rt_write(tz_str s, int64_t fd) {
+    if (fd == 2) {
+        fflush(stdout);
+        if (s.len > 0) {
+            fwrite(s.ptr, 1, (size_t)s.len, stderr);
+        }
+        return;
+    }
+    if (s.len > 0) {
+        fwrite(s.ptr, 1, (size_t)s.len, stdout);
+    }
+}
+
+/* "%" flags width "." prec, into spec (at least 32 bytes). */
+static void fmt_spec(char *spec, const char *flags, int64_t width, int64_t prec) {
+    int n = 0;
+    spec[n++] = '%';
+    while (*flags && n < 6) {
+        spec[n++] = *flags++;
+    }
+    if (width > 0) {
+        n += snprintf(spec + n, 12, "%d", (int)(width > 4096 ? 4096 : width));
+    }
+    if (prec >= 0) {
+        n += snprintf(spec + n, 12, ".%d", (int)(prec > 4096 ? 4096 : prec));
+    }
+    spec[n] = '\0';
+}
+
+static tz_str fmt_render(const char *spec, bool is_float, long long i, double d) {
+    char small[128];
+    int n = is_float ? snprintf(small, sizeof small, spec, d) : snprintf(small, sizeof small, spec, i);
+    char *big;
+    tz_str r;
+    if (n < 0) {
+        return tz_str_lit("", 0);
+    }
+    if ((size_t)n < sizeof small) {
+        return tz_str_from_bytes(small, (int64_t)n);
+    }
+    big = (char *)malloc((size_t)n + 1);
+    if (!big) {
+        tz_panic("taz", 0, "out of memory");
+    }
+    if (is_float) {
+        snprintf(big, (size_t)n + 1, spec, d);
+    } else {
+        snprintf(big, (size_t)n + 1, spec, i);
+    }
+    r = tz_str_from_bytes(big, (int64_t)n);
+    free(big);
+    return r;
+}
+
+tz_str tz_fmt_int(int64_t v, const char *flags, int64_t width, int64_t prec, int64_t conv) {
+    char spec[40];
+    size_t n;
+    fmt_spec(spec, flags, width, prec);
+    n = strlen(spec);
+    spec[n++] = 'l';
+    spec[n++] = 'l';
+    spec[n++] = conv == 'x' ? 'x' : conv == 'X' ? 'X' : conv == 'o' ? 'o' : 'd';
+    spec[n] = '\0';
+    return fmt_render(spec, false, (long long)v, 0.0);
+}
+
+tz_str tz_fmt_float(double v, const char *flags, int64_t width, int64_t prec, int64_t conv) {
+    char spec[40];
+    size_t n;
+    fmt_spec(spec, flags, width, prec);
+    n = strlen(spec);
+    spec[n++] = conv == 'e' ? 'e' : conv == 'g' ? 'g' : 'f';
+    spec[n] = '\0';
+    return fmt_render(spec, true, 0, v);
+}
+
+/* %s: prec keeps at most prec characters, width pads to width characters
+   (UTF-8 code points), on the left unless flags has '-'. */
+tz_str tz_fmt_str(tz_str s, const char *flags, int64_t width, int64_t prec) {
+    int64_t bytes = s.len;
+    int64_t chars = 0;
+    int64_t i;
+    int64_t pad;
+    bool left = strchr(flags, '-') != NULL;
+    tz_strbuf b;
+    for (i = 0; i < s.len; i++) {
+        if (((unsigned char)s.ptr[i] & 0xC0) != 0x80) {
+            if (prec >= 0 && chars == prec) {
+                bytes = i;
+                break;
+            }
+            chars++;
+        }
+    }
+    pad = width > chars ? width - chars : 0;
+    if (pad == 0 && bytes == s.len) {
+        tz_str_retain(s);
+        return s;
+    }
+    tz_strbuf_init(&b);
+    if (!left) {
+        for (i = 0; i < pad; i++) {
+            tz_strbuf_add_cstr(&b, " ", 1);
+        }
+    }
+    tz_strbuf_add_cstr(&b, s.ptr, bytes);
+    if (left) {
+        for (i = 0; i < pad; i++) {
+            tz_strbuf_add_cstr(&b, " ", 1);
+        }
+    }
+    return tz_strbuf_finish(&b);
+}
+
 int tz_rt_main_result(bool ok, tz_str err) {
     if (ok) {
         return 0;

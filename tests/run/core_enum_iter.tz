@@ -1,0 +1,23 @@
+@imp "tz/io"
+
+enum FileType {
+  text
+  image
+  video
+}
+
+fn FileTypes() -> [FileType] {
+  [FileType.text, FileType.video]
+}
+
+fn main() {
+  for (f in FileType) {
+    io.print("type {f}")
+  }
+  for (i, f in FileType) {
+    io.print("{i}: " + str(f))
+  }
+  for(f in FileTypes()) {
+    print(f)
+  }
+}

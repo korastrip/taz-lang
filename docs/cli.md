@@ -7,6 +7,7 @@ nested subcommands, generated `--help`, `--version`, and readable errors with
 
 ```
 @imp "tz/cli"
+@imp "tz/io"
 
 fn main() {
   app = cli.app("greet", "Say hello")

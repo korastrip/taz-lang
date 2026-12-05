@@ -1,0 +1,8 @@
+unqualified_call.tz:4:7: error: unknown function 'wow'
+      a = wow()
+          ^~~
+hint: 'wow' is declared in helpers.tz but is not pub: mark it 'pub fn wow' there, then write helpers.wow()
+unqualified_call.tz:5:7: error: unknown function 'yes'
+      b = yes()
+          ^~~
+hint: 'yes' is declared in module 'helpers': write helpers.yes()

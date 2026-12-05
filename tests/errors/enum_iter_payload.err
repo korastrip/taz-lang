@@ -1,0 +1,4 @@
+enum_iter_payload.tz:7:13: error: cannot iterate over enum 'Shape'
+      for (s in Shape) {
+                ^~~~~
+hint: only an enum whose variants have no fields can be iterated

@@ -1,0 +1,9 @@
+enum Shape {
+  circle(r: float)
+  dot
+}
+
+fn main() {
+  for (s in Shape) {
+  }
+}

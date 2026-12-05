@@ -1,0 +1,8 @@
+type text
+type image
+type video
+0: text
+1: image
+2: video
+text
+video

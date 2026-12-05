@@ -17,6 +17,8 @@ char *sys_default_cache_dir(void);
 char *sys_self_path(void);              /* path of the running taz, or NULL */
 int sys_run(char **argv);               /* run and wait; exit status (128+sig on signal), -1 if it cannot start */
 int sys_exec(const char *path, char **argv); /* replace the process (POSIX) or run and return its status */
+bool sys_color(int fd);                /* fd (1 or 2) is a terminal that takes ANSI colors, and NO_COLOR is unset */
+char *sys_cwd(void);                   /* current directory, or "." */
 void sys_find_files(const char *dir, const char *suffix, Vec *out); /* sorted, recursive */
 
 /* runtime/ and lib/ files embedded at build time (src/embedded.c); NULL if absent. */

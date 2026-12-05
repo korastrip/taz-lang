@@ -10,6 +10,13 @@ pub extern fn parsefloat(s: str) -> float!
 extern fn findat(s: str, sub: str, from: int) -> int
 extern fn findlastraw(s: str, sub: str) -> int
 
+// Formatted text, like C sprintf: string.format("%05.1f%%", ratio * 100.0).
+// Same specifiers as io.printf; the format is a string literal checked by the
+// compiler and any number of arguments follow it.
+pub fn format(format: str) -> str {
+  format
+}
+
 pub fn in(s: str, sub: str) -> bool {
   findat(s, sub, 0) >= 0
 }

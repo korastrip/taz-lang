@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/logo.svg" width="96" alt="Taz logo"></p>
+
 # Taz
 
 Taz is a small, statically typed language for writing command-line tools. It
@@ -51,13 +53,14 @@ UBSan, `make fuzz` throws random sources at the parser and checker.
 
 | Command | What it does |
 |---|---|
-| `taz run file.tz [args]` | compile if the source changed, then run |
+| `taz new name` | create a project: `name/main.tz`, `name/greet.tz` (imported by main), `name/taz.toml` |
+| `taz run [file.tz] [args]` | compile if the source changed, then run; `./main.tz` when no file is given |
 | `taz file.tz [args]` | same; lets a script start with `#!/usr/bin/env taz` |
-| `taz build file.tz -o app` | optimized binary (`-O2`); `--chaos` keeps fault injection, `--static` links everything in (Linux) |
+| `taz build [file.tz] [-o app]` | optimized binary (`-O2`), named after the file or the project folder by default; `--chaos` keeps fault injection, `--static` links everything in (Linux) |
 | `taz emit file.tz -o dir/` | write the generated C plus the runtime files it needs |
-| `taz check file.tz` | parse and type-check only |
+| `taz check [file.tz]` | parse and type-check only; a file without `fn main` is checked as a module (only `main.tz` and `*_test.tz` need a main) |
 | `taz bind header.h [-o out.tz]` | write Taz declarations for a C header |
-| `taz lsp` | language server: editors underline the errors of `taz check` as you type |
+| `taz lsp` | language server: errors as you type, completion (keywords, functions, types, module members, struct fields and methods, enum variants, files to import), hover, signature help, go to definition |
 | `taz test [dir]` | run every `*_test.tz` under dir |
 
 Exit codes: 0 on success, 1 when the compiler reported errors, 2 for usage
@@ -179,11 +182,21 @@ Use `match (r) { ok(v) => ... err(e) => ... }` to handle it in place.
 **Optionals.** `m[k]` on a map returns `V?`. `match` with `none => ...` and a
 name pattern unwraps it, and `.or(default)` gives a fallback.
 
+**Formatted output.** `io.printf("%-10s %6.2f\n", name, price)` and
+`string.format("%03d", n)` take C-style specifiers (`%d %x %f %.2f %s %v %5d %-8s`);
+the format must be a literal, and the compiler checks the arguments against it.
+
+**Iterating an enum.** When no variant carries fields, `for (c in Color)` runs
+over the variants in order, and `str(c)` or `"{c}"` gives the variant's name.
+
 **Generics.** `fn first[T](l: [T]) -> T?` is compiled once per element type you
 use it with. There is no runtime dispatch.
 
 **Modules.** `@imp "tz/io"` imports a standard module, `@imp "./util"` the file
-`util.tz` next to yours. Only `pub` declarations are visible from outside.
+`util.tz` next to yours (`@imp "./cmd/add"` for one in a subfolder; its members
+are then `add.x`). A project is a folder with a `main.tz`: `taz new app` creates
+one, and `taz run`, `taz build` and `taz check` use `./main.tz` when no file is
+given. Only `pub` declarations are visible from outside.
 Standard modules: io, fs, string, math, os, time, json, http, sqlite, chaos, color, term and cli
 (see [docs/stdlib.md](docs/stdlib.md) and [docs/cli.md](docs/cli.md)).
 
@@ -209,7 +222,8 @@ fn main() {
 
 C integer types are written `c_int`, `c_size`, `c_ulong`...; Taz checks the
 range when it narrows an `int`. A `str` goes to C as a `const char *`, and a
-`str` result is copied. Raw pointers have the type `ptr[T]` and can only be
+`str` result is copied; declare a result that may be NULL as `str?` (NULL is
+`none`), a NULL for a plain `str` stops the program with a clear message. Raw pointers have the type `ptr[T]` and can only be
 used inside `unsafe { }`. `taz bind zlib.h -o z.tz` writes such a block for a
 whole header and lists what it could not translate.
 

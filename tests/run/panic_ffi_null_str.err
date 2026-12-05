@@ -1,0 +1,1 @@
+panic_ffi_null_str.tz:6: panic: C function getenv returned NULL; declare it -> str? to get none

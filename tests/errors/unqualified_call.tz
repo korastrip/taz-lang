@@ -1,0 +1,6 @@
+@imp "./unqualified_dir/helpers"
+
+fn main() {
+  a = wow()
+  b = yes()
+}

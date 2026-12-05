@@ -9,6 +9,9 @@
 
 int diag_errors = 0;
 bool diag_quiet = false;
+bool diag_color = false;
+
+#define DC(code) (diag_color ? (code) : "")
 FILE *diag_machine = NULL;
 
 /* One diagnostic per line for tools (taz lsp): fields separated by tabs,
@@ -96,12 +99,14 @@ void diag_error(SrcFile *f, int line, int col, int len, const char *hint, const 
     buf_init(&b);
     va_start(ap, fmt);
     if (f) {
-        buf_printf(&b, "%s:%d:%d: error: ", f->path, line, col);
+        buf_printf(&b, "%s%s:%d:%d:%s %serror:%s %s", DC("\033[1m"), f->path, line, col, DC("\033[0m"),
+                   DC("\033[1;31m"), DC("\033[0m"), DC("\033[1m"));
     } else {
-        buf_puts(&b, "taz: error: ");
+        buf_printf(&b, "%staz: error:%s %s", DC("\033[1;31m"), DC("\033[0m"), DC("\033[1m"));
     }
     buf_vprintf(&b, fmt, ap);
     va_end(ap);
+    buf_puts(&b, DC("\033[0m"));
     buf_putc(&b, '\n');
     if (f && line >= 1 && line <= f->nlines) {
         int ll;
@@ -152,14 +157,16 @@ void diag_error(SrcFile *f, int line, int col, int len, const char *hint, const 
                 buf_putc(&b, ls[i] == '\t' ? '\t' : ' ');
             }
         }
+        buf_puts(&b, DC("\033[1;31m"));
         buf_putc(&b, '^');
         for (i = 1; i < len; i++) {
             buf_putc(&b, '~');
         }
+        buf_puts(&b, DC("\033[0m"));
         buf_putc(&b, '\n');
     }
     if (hint) {
-        buf_printf(&b, "hint: %s\n", hint);
+        buf_printf(&b, "%shint:%s %s\n", DC("\033[1;36m"), DC("\033[0m"), hint);
     }
     fputs(buf_cstr(&b), stderr);
     buf_free(&b);
@@ -179,7 +186,7 @@ void diag_plain(const char *fmt, ...) {
     if (diag_quiet) {
         return;
     }
-    fputs("taz: error: ", stderr);
+    fprintf(stderr, "%staz: error:%s ", DC("\033[1;31m"), DC("\033[0m"));
     va_start(ap, fmt);
     vfprintf(stderr, fmt, ap);
     va_end(ap);

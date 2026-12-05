@@ -410,7 +410,8 @@ static bool has_effect(Node *n) {
         if (n->ck != CK_BUILTIN && n->ck != CK_METHOD_BI && n->ck != CK_VARIANT) {
             return true;
         }
-        if (n->ck == CK_BUILTIN && (n->bi == BI_PRINT || n->bi == BI_PANIC || n->bi == BI_ASSERT)) {
+        if (n->ck == CK_BUILTIN &&
+            (n->bi == BI_PRINT || n->bi == BI_WRITE || n->bi == BI_PANIC || n->bi == BI_ASSERT)) {
             return true;
         }
         if (n->ck == CK_METHOD_BI && (n->bi == BM_PUSH || n->bi == BM_POP || n->bi == BM_INSERT ||
@@ -597,6 +598,27 @@ static V gen_cconst(Node *e) {
     return mkv(xstrdup(d->name), false);
 }
 
+static char *variant_tag(Type *et, int vi);
+
+/* Name of a value of an enum without payload, as a (static) tz_str. */
+static char *enum_name(G *g, char *c, Type *t) {
+    char *r = tmp(g);
+    int i;
+    L(g, "tz_str %s;", r);
+    L(g, "switch (%s.tag) {", par(c));
+    for (i = 0; i < t->nvariants; i++) {
+        const char *nm = t->variants[i].name;
+        L(g, "case %s:", variant_tag(t, i));
+        L(g, "    %s = %s;", r, str_lit(nm, (int64_t)strlen(nm)));
+        L(g, "    break;");
+    }
+    L(g, "default:");
+    L(g, "    %s = tz_str_lit(\"\", 0);", r);
+    L(g, "    break;");
+    L(g, "}");
+    return r;
+}
+
 static V gen_interp(G *g, Node *e) {
     char *b = tmp(g);
     int i;
@@ -620,6 +642,8 @@ static V gen_interp(G *g, Node *e) {
             L(g, "tz_strbuf_add_float(&%s, %s);", b, c);
         } else if (t == ty_bool) {
             L(g, "tz_strbuf_add_bool(&%s, %s);", b, c);
+        } else if (t->kind == TY_ENUM) {
+            L(g, "tz_strbuf_add_str(&%s, %s);", b, enum_name(g, c, t));
         } else {
             L(g, "tz_strbuf_add_str(&%s, %s);", b, c);
         }
@@ -869,8 +893,19 @@ static V gen_cfn_call(G *g, Node *e) {
         }
         return mkv(xfmt("(int64_t)%s", call), false);
     }
-    if (rt == ty_str) {
-        return mkv(xfmt("tz_str_from_cstr(%s)", call), true);
+    if (rt == ty_str || (rt->kind == TY_OPT && rt->elem == ty_str)) {
+        /* a C string result is copied; NULL is none for -> str?, and a clear
+           panic for -> str (never a NULL dereference) */
+        char *p = tmp(g);
+        L(g, "const char *%s = %s;", p, call);
+        if (rt == ty_str) {
+            L(g, "if (%s == NULL) {", p);
+            L(g, "    tz_panic(%s, %d, %s);", F(e), e->line,
+              c_cstr(xfmt("C function %s returned NULL; declare it -> str? to get none", d->name)));
+            L(g, "}");
+            return mkv(xfmt("tz_str_from_cstr(%s)", p), true);
+        }
+        return mkv(xfmt("%s == NULL ? %s_none() : %s_some(tz_str_from_cstr(%s))", p, ct(rt), ct(rt), p), true);
     }
     return mkv(call, false);
 }
@@ -895,6 +930,9 @@ static V gen_builtin(G *g, Node *e) {
         }
         if (a0->type == ty_bool) {
             return mkv(xfmt("tz_str_from_bool(%s)", c), false);
+        }
+        if (a0->type->kind == TY_ENUM) {
+            return mkv(enum_name(g, c, a0->type), false);
         }
         return mkv(c, false);
     case BI_INT:
@@ -929,8 +967,37 @@ static V gen_builtin(G *g, Node *e) {
             c = use_val(g, mkv(xfmt("tz_str_from_float(%s)", c), true), ty_str);
         } else if (a0->type == ty_bool) {
             c = xfmt("tz_str_from_bool(%s)", c);
+        } else if (a0->type->kind == TY_ENUM) {
+            c = enum_name(g, c, a0->type);
         }
         return mkv(xfmt("tz_rt_println(%s)", c), false);
+    case BI_WRITE:
+        c = val(g, a0);
+        return mkv(xfmt("tz_rt_write(%s, %d)", c, e->op), false);
+    case BI_FMT: {
+        Type *t = a0->type;
+        const char *fl = c_cstr(e->name);
+        c = val(g, a0);
+        if (t == ty_int && strchr("dxXo", e->op)) {
+            return mkv(xfmt("tz_fmt_int(%s, %s, %lld, %d, '%c')", c, fl, (long long)(e->ival ? (int64_t)e->ival : -1),
+                            e->idx, e->op), true);
+        }
+        if (t == ty_float && strchr("feg", e->op)) {
+            return mkv(xfmt("tz_fmt_float(%s, %s, %lld, %d, '%c')", c, fl,
+                            (long long)(e->ival ? (int64_t)e->ival : -1), e->idx, e->op), true);
+        }
+        if (t == ty_int) {
+            c = use_val(g, mkv(xfmt("tz_str_from_int(%s)", c), true), ty_str);
+        } else if (t == ty_float) {
+            c = use_val(g, mkv(xfmt("tz_str_from_float(%s)", c), true), ty_str);
+        } else if (t == ty_bool) {
+            c = xfmt("tz_str_from_bool(%s)", c);
+        } else if (t->kind == TY_ENUM) {
+            c = enum_name(g, c, t);
+        }
+        return mkv(xfmt("tz_fmt_str(%s, %s, %lld, %d)", c, fl, (long long)(e->ival ? (int64_t)e->ival : -1),
+                        e->idx), true);
+    }
     case BI_ASSERT:
         c = val(g, a0);
         L(g, "if (!%s) {", par(c));

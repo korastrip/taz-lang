@@ -1,0 +1,8 @@
+// helpers for unqualified_call.tz
+fn wow() -> int {
+  1
+}
+
+pub fn yes() -> int {
+  2
+}
