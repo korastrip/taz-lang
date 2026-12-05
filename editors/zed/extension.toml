@@ -1,9 +1,9 @@
 id = "taz"
 name = "Taz"
-version = "0.2.0"
+version = "0.3.0"
 schema_version = 1
 authors = ["Karibsen Studio"]
-description = "Taz language support: diagnostics from taz check (language server), syntax highlighting, outline, indentation, text objects and run buttons."
+description = "Taz language support: diagnostics, completion, hover and go to definition (taz lsp), syntax highlighting, outline, indentation, text objects, run buttons and a file icon theme."
 
 [grammars.taz]
 repository = "https://github.com/korastrip/taz-lang"

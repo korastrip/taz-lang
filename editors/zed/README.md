@@ -16,10 +16,27 @@ editors/zed/
     highlights.scm  brackets.scm  indents.scm  outline.scm
     textobjects.scm  runnables.scm
     tasks.json                `taz run` / `taz check` / `taz test` tasks
+  icon_themes/taz.json        icon theme "Taz Dark" / "Taz Light": the logo on .tz files
+  icons/taz.svg
 ```
 
 The grammar itself lives in [`tree-sitter-taz/`](../../tree-sitter-taz) at the
 root of this repository.
+
+## File icon
+
+Zed gives files their icons through icon themes, not through the language
+configuration, so the extension ships one: **Taz Dark** / **Taz Light**, which
+only defines the icon of `.tz` files (the Taz logo); every other file keeps
+the icon of Zed's default theme. Select it with the command palette,
+`icon theme selector: toggle`, or in the settings:
+
+```json
+{ "icon_theme": { "mode": "system", "light": "Taz Light", "dark": "Taz Dark" } }
+```
+
+An icon theme replaces the one in use: with another icon theme (Material,
+Catppuccin...), `.tz` files keep that theme's generic icon.
 
 ## Diagnostics (language server)
 
@@ -33,8 +50,23 @@ It needs a `taz` that has the `lsp` command on the `PATH` Zed sees (for example
 { "lsp": { "taz": { "binary": { "path": "/path/to/taz" } } } }
 ```
 
-`zed: open log` shows "taz not found in PATH" if Zed cannot find it. Only
-diagnostics for now: no completion, hover or go-to-definition.
+`zed: open log` shows "taz not found in PATH" if Zed cannot find it.
+
+The server also answers:
+
+- completion: keywords and snippets (`for`, `if`, `match`, `fn`...), builtins,
+  the functions, structs, enums and constants of the file, local variables,
+  members of an imported module after `io.`, fields and methods after `p.`
+  (from the type the checker inferred for `p`), list/map/str/optional methods,
+  enum variants after `Color.`, module paths inside `@imp "`; the project's
+  files that are not imported yet are offered too, and picking one adds its
+  `@imp "./file"` line at the top;
+- hover: signature and the `//` comment above a declaration, type of a variable;
+- signature help inside a call's parentheses;
+- go to definition, including into the project's other files.
+
+Completion uses the result of the last check that parsed: while a line is
+being typed (`p.`), the types known before that line are kept.
 
 Zed compiles `src/taz.rs` to WebAssembly when it installs the extension; that
 needs Rust installed with rustup (Zed adds the `wasm32-wasip1` target itself).
