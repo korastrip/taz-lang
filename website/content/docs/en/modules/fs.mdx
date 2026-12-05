@@ -1,0 +1,208 @@
+---
+title: tz/fs
+description: Read and write files, list and create directories, and split paths.
+---
+
+`tz/fs` covers files, directories and path helpers.
+
+```taz
+@imp "tz/fs"
+```
+
+Every operation that touches the disk returns a result (`T!`), so it works with `try` and `match`. Error messages have the form `"<op> <path>: <reason>"`, and the reasons are the same on every OS: `no such file or directory`, `permission denied`, `file exists`, `not a directory`, `is a directory`, `directory not empty`, `empty path`, `path contains a NUL byte`...
+
+```taz
+match (fs.read("missing.txt")) {
+  ok(text) => io.print(text)
+  err(e) => io.eprint(e)
+}
+```
+
+On Windows, paths go through the wide-character API (UTF-8 to UTF-16 and back), and `\` is also a separator for `base`, `dir` and `join`.
+
+## Files
+
+### read
+
+```taz
+pub extern fn read(path: str) -> str!
+```
+
+Returns the whole contents of a file. The bytes are not checked as UTF-8.
+
+```taz
+text = try fs.read("notes.txt")
+```
+
+### write
+
+```taz
+pub extern fn write(path: str, data: str) -> void!
+```
+
+Creates the file or truncates it, then writes `data`.
+
+```taz
+try fs.write("notes.txt", "first line\n")
+```
+
+### append
+
+```taz
+pub extern fn append(path: str, data: str) -> void!
+```
+
+Creates the file if needed and adds `data` at the end.
+
+```taz
+try fs.append("notes.txt", "second line\n")
+```
+
+### rename
+
+```taz
+pub extern fn rename(from: str, to: str) -> void!
+```
+
+Moves or renames a file or directory. An existing `to` is replaced.
+
+```taz
+try fs.rename("notes.txt", "archive/notes.txt")
+```
+
+### remove
+
+```taz
+pub extern fn remove(path: str) -> void!
+```
+
+Removes a file or an empty directory.
+
+```taz
+try fs.remove("archive/notes.txt")
+```
+
+## Tests
+
+### exists
+
+```taz
+pub extern fn exists(path: str) -> bool
+```
+
+True if anything exists at `path`. Symbolic links are followed.
+
+```taz
+if (!fs.exists("config.toml")) {
+  io.eprint("no config file")
+}
+```
+
+### isfile and isdir
+
+```taz
+pub extern fn isfile(path: str) -> bool
+pub extern fn isdir(path: str) -> bool
+```
+
+True if `path` is a regular file, or a directory.
+
+```taz
+if (fs.isdir("src")) {
+  io.print("src is a directory")
+}
+```
+
+## Directories
+
+### list
+
+```taz
+pub extern fn list(path: str) -> [str]!
+```
+
+Names of the entries of a directory, without `.` and `..`, sorted bytewise so the output is the same on every machine.
+
+```taz
+for (name in try fs.list(".")) {
+  io.print(name)
+}
+```
+
+### mkdir
+
+```taz
+pub extern fn mkdir(path: str) -> void!
+```
+
+Creates one directory. The parent must exist.
+
+```taz
+try fs.mkdir("out")
+```
+
+### mkdirs
+
+```taz
+pub fn mkdirs(path: str) -> void!
+```
+
+Creates a directory and every missing parent, like `mkdir -p`.
+
+```taz
+try fs.mkdirs("out/reports/2026")
+```
+
+## Paths
+
+These functions only work on the text of the path. They never touch the disk.
+
+### join
+
+```taz
+pub fn join(a: str, b: str) -> str
+```
+
+Joins two parts with `/`, without doubling the separator. If one side is empty, returns the other.
+
+```taz
+p = fs.join("out", "report.txt")    // "out/report.txt"
+```
+
+### base
+
+```taz
+pub fn base(path: str) -> str
+```
+
+The last element of the path, like POSIX `basename`. `base("a/b/")` is `b` and `base("")` is `.`.
+
+```taz
+fs.base("/home/ada/notes.txt")      // "notes.txt"
+```
+
+### dir
+
+```taz
+pub fn dir(path: str) -> str
+```
+
+Everything but the last element, like POSIX `dirname`. `dir("a/b/")` is `a` and `dir("c")` is `.`.
+
+```taz
+fs.dir("/home/ada/notes.txt")       // "/home/ada"
+```
+
+### ext
+
+```taz
+pub fn ext(path: str) -> str
+```
+
+The extension with its dot, following Python's rules: `ext("x.tar.gz")` is `.gz`, and `ext(".bashrc")` is `""` because a leading dot does not start an extension.
+
+```taz
+if (fs.ext(name) == ".tz") {
+  io.print("Taz source: {name}")
+}
+```

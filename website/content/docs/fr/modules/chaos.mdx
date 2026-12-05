@@ -1,0 +1,123 @@
+---
+title: tz/chaos
+description: Nombres aléatoires, tirages et mélanges, graines reproductibles et injection de pannes pour les tests.
+---
+
+`tz/chaos` regroupe tout ce qui relève du hasard : lancers de dé, tirages, mélanges, et deux fonctions qui font dérailler un programme exprès pour vérifier qu'il s'en remet.
+
+```taz
+@imp "tz/chaos"
+```
+
+Le générateur est xoshiro256\*\*, initialisé à la première utilisation avec l'entropie fournie par le système. `seed(n)` rend une exécution reproductible, et une même graine donne la même suite sur toutes les plateformes. Ce générateur n'est pas fait pour la cryptographie : n'en tirez ni mots de passe ni jetons.
+
+## Valeurs aléatoires
+
+### seed
+
+```taz
+pub extern fn seed(n: int) -> void
+```
+
+Réinitialise le générateur (la graine est étendue par splitmix64). Appelez-la une fois au démarrage, par exemple depuis une option `--seed`.
+
+```taz
+chaos.seed(42)
+```
+
+### int
+
+```taz
+pub extern fn int(r: range) -> int
+```
+
+Un entier tiré uniformément dans l'intervalle `r`, fermé (`1...6`) ou semi-ouvert (`0..<n`), sans biais de modulo. Panique sur un intervalle vide.
+
+```taz
+de = chaos.int(1...6)
+indice = chaos.int(0..<len(elements))
+```
+
+### float
+
+```taz
+pub extern fn float() -> float
+```
+
+Un flottant uniforme dans `[0, 1)`.
+
+```taz
+if (chaos.float() < 0.25) {
+  io.print("une fois sur quatre")
+}
+```
+
+### bool
+
+```taz
+pub extern fn bool() -> bool
+```
+
+Pile ou face, avec une pièce équilibrée.
+
+```taz
+cote = if (chaos.bool()) { "pile" } else { "face" }
+```
+
+## Listes
+
+### pick
+
+```taz
+pub fn pick[T](l: [T]) -> T
+```
+
+Un élément de `l` pris au hasard. Panique sur une liste vide.
+
+```taz
+io.print(chaos.pick(["pierre", "feuille", "ciseaux"]))
+```
+
+### shuffle
+
+```taz
+pub fn shuffle[T](l: [T])
+```
+
+Mélange `l` sur place (algorithme de Fisher-Yates). Les listes sont partagées : c'est bien la liste de l'appelant qui change.
+
+```taz
+paquet = [1, 2, 3, 4, 5]
+chaos.shuffle(paquet)
+```
+
+## Injection de pannes
+
+Ces deux fonctions servent à vérifier qu'un programme résiste aux erreurs et aux appels lents. Elles sont actives sous `taz run` et `taz test`. Dans un binaire produit par `taz build`, elles disparaissent à la compilation, sauf avec `--chaos` : `fail` réussit alors toujours et `delay` rend la main immédiatement. Elles ne coûtent donc rien en production.
+
+### fail
+
+```taz
+pub extern fn fail(p: float) -> void!
+```
+
+Renvoie l'erreur `chaos: injected failure` avec la probabilité `p`, et réussit sinon.
+
+```taz
+fn recuperer() -> str! {
+  try chaos.fail(0.1)    // échoue une fois sur dix
+  "données"
+}
+```
+
+### delay
+
+```taz
+pub extern fn delay(r: range) -> void
+```
+
+Attend un nombre aléatoire de millisecondes tiré dans `r`.
+
+```taz
+chaos.delay(10...200)
+```

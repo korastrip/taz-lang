@@ -1,0 +1,187 @@
+---
+title: First program
+description: The five-minute tour of the language, from hello world to a native binary.
+---
+
+## Hello
+
+Create `hello.tz`:
+
+```taz
+@imp "tz/io"
+
+fn main() {
+  io.print("hello")
+}
+```
+
+```sh
+taz run hello.tz
+```
+
+`@imp "tz/io"` imports the standard module `io`, whose members you reach with the `io.` prefix. The program starts at `fn main()`.
+
+`taz run` compiles the file, caches the binary and runs it. As long as the source does not change, later runs reuse that binary.
+
+## A five-minute tour
+
+Save this as `tour.tz` and run `taz run tour.tz`.
+
+```taz
+@imp "tz/io"
+@imp "tz/string"
+
+struct Point {
+  x: float
+  y: float
+}
+
+fn Point.norm(self) -> float {
+  self.x * self.x + self.y * self.y
+}
+
+enum Shape {
+  circle(r: float)
+  rect(w: float, h: float)
+}
+
+fn area(s: Shape) -> float {
+  match (s) {
+    .circle(r) => 3.14159 * r * r
+    .rect(w, h) => w * h
+  }
+}
+
+fn parse_age(s: str) -> int! {
+  if (s == "") {
+    return err("empty age")
+  }
+  len(s) * 10
+}
+
+fn first[T](l: [T]) -> T? {
+  if (len(l) == 0) {
+    return none
+  }
+  l[0]
+}
+
+fn main() -> void! {
+  names = ["ada", "linus", "grace"]
+  names.push("ken")
+  ages: {str: int} = {}
+  for (i, n in names) {
+    ages[n] = 30 + i
+  }
+  for (n in names) {
+    match (ages[n]) {
+      none => io.print("{n}: ?")
+      age => io.print("{n}: {age}")
+    }
+  }
+  io.print(string.join(names, ", "))
+  p = Point{x: 3.0, y: 4.0}
+  io.print("norm {p.norm()}")
+  io.print("area {area(Shape.rect(2.0, 3.0))}")
+  io.print("first {first(names).or("none")}")
+  a = try parse_age("abc")
+  io.print("age {a}")
+  b = try parse_age("")
+  io.print("never printed {b}")
+}
+```
+
+It prints:
+
+```text
+ada: 30
+linus: 31
+grace: 32
+ken: 33
+ada, linus, grace, ken
+norm 25.0
+area 6.0
+first ada
+age 30
+error: empty age
+```
+
+The last line goes to stderr and the program exits with status 1. Here is what each part shows.
+
+### Variables and types
+
+The first assignment declares a variable and fixes its type: `names` is a `[str]`, a list of strings. `let` makes a binding immutable. You write a type only when the compiler cannot guess it, as with the empty map `ages: {str: int} = {}`.
+
+`int` is a 64-bit integer, `float` a double, `str` an immutable UTF-8 string. `[T]` is a list, `{K: V}` a map, `T?` an optional and `T!` a result whose error is a string. There are no implicit conversions: write `float(n)` or `int(x)`. The one exception is that a `T` is accepted where a `T?` is expected.
+
+A statement ends at the end of the line. A line that ends with an operator or a comma, or leaves a parenthesis or bracket open, continues on the next one.
+
+### Checked arithmetic
+
+Overflow, division by zero, an index out of bounds or `int(x)` on a float too large for an int stops the program with the file and line:
+
+```text
+script.tz:12: panic: integer overflow
+```
+
+Use `+%`, `-%` and `*%` when you want wrapping.
+
+### Structs, methods and enums
+
+A `struct` is a value: assigning one copies it. A method is declared as `fn Point.norm(self)` and called as `p.norm()`. Enum variants can carry fields, and `match` must cover every case (use `_ =>` for the rest).
+
+### Errors
+
+`parse_age` returns `int!`: either an int or `err("message")`. `try parse_age(...)` returns the error to the caller. Here the caller is `main`, declared `-> void!`, so it prints `error: empty age` and the program exits with 1. To handle an error in place, use `match (r) { ok(v) => ... err(e) => ... }`.
+
+### Optionals
+
+`ages[n]` on a map returns an `int?`. In the `match`, `none` handles the missing case and the pattern `age` binds the present value. `.or(default)` gives a fallback, as in `first(names).or("none")`.
+
+### Generics
+
+`fn first[T](l: [T]) -> T?` is compiled once per element type you use it with. There is no runtime dispatch.
+
+## An executable script
+
+On Unix, a first line `#!/usr/bin/env taz` lets you run the file directly:
+
+```taz
+#!/usr/bin/env taz
+@imp "tz/io"
+@imp "tz/os"
+
+fn main() {
+  io.print("arguments: {len(os.args())}")
+}
+```
+
+```sh
+chmod +x args.tz
+./args.tz one two
+```
+
+## A native binary
+
+```sh
+taz build tour.tz -o tour
+./tour
+```
+
+`taz build` compiles with `-O2` and writes a standalone binary of a few dozen kilobytes. To look at the generated C:
+
+```sh
+taz emit tour.tz -o out/
+cc -std=c99 out/*.c -lm -o tour
+```
+
+`out/` holds one `<module>.tz.c` and one `<module>.tz.h` per Taz module, plus the runtime files. Only code reachable from `main` is emitted, and the same input always produces the same bytes.
+
+## Where to go next
+
+<Cards>
+  <Card title="Variables and types" href="/en/docs/guide/variables" />
+  <Card title="Errors" href="/en/docs/guide/errors" />
+  <Card title="tz/cli" href="/en/docs/modules/cli" description="Flags, subcommands and generated help." />
+  <Card title="taz commands" href="/en/docs/tooling/cli" />
+</Cards>

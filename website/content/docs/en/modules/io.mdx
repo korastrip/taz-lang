@@ -1,0 +1,171 @@
+---
+title: tz/io
+description: Standard input and output, with or without colors, plus formatted printing.
+---
+
+`tz/io` writes to stdout and stderr and reads from stdin. It is the module almost every program imports.
+
+```taz
+@imp "tz/io"
+```
+
+Writing to stdout cannot fail in the API, the same as `print` in most languages. Reading can: `readline` and `readall` return results, `input` returns an optional.
+
+On a Windows console, output goes through `WriteConsoleW` and input through `ReadConsoleW`, so UTF-8 text displays correctly without changing the console code page.
+
+## Writing
+
+### print
+
+```taz
+pub fn print(s: str)
+```
+
+Writes `s` followed by a newline to stdout.
+
+```taz
+io.print("hello")
+io.print("{len(names)} names")
+```
+
+### eprint
+
+```taz
+pub fn eprint(s: str)
+```
+
+Writes `s` followed by a newline to stderr. Stdout is flushed first, so the two streams stay in order in a terminal.
+
+```taz
+io.eprint("warning: no config file, using defaults")
+```
+
+### write and ewrite
+
+```taz
+pub extern fn write(s: str) -> void
+pub extern fn ewrite(s: str) -> void
+```
+
+Same as `print` and `eprint`, without the newline.
+
+```taz
+io.write("loading... ")
+io.write("ok\n")
+io.ewrite("3 files skipped\n")
+```
+
+### flush
+
+```taz
+pub extern fn flush() -> void
+```
+
+Flushes stdout and stderr. Useful after `write` when the text does not end with a newline and must show up now.
+
+```taz
+io.write("> ")
+io.flush()
+```
+
+### printc and eprintc
+
+```taz
+pub fn printc(s: str, style: str)
+pub fn eprintc(s: str, style: str)
+```
+
+`print` and `eprint` with a color style. The style uses the words of [`color.style`](/en/docs/modules/color#style), for example `"bold green"` or `"white on red"`. The text stays plain when the stream is not a terminal.
+
+```taz
+io.printc("done", "bold green")
+io.eprintc("error: disk full", "red")
+```
+
+## Formatted output
+
+### printf and eprintf
+
+```taz
+io.printf(format, args...)
+io.eprintf(format, args...)
+```
+
+Prints formatted text on stdout (`printf`) or stderr (`eprintf`), like C `printf`. No newline is added: end the format with `\n` when you want one.
+
+The format must be a string literal. The compiler reads it and checks the number of arguments and the type of each one, so a wrong format is a compile error, not a crash at run time.
+
+```taz
+io.printf("%-8s %5.2f\n", name, price)
+io.printf("%d files, %d%% done\n", n, percent)
+```
+
+| Specifier | Argument | Output |
+|---|---|---|
+| `%d` | `int` | decimal |
+| `%x`, `%X`, `%o` | `int` | hexadecimal (lower case, upper case), octal |
+| `%f` | `float` | 6 decimals by default, `%.2f` for 2 |
+| `%e`, `%g` | `float` | as in C: exponent notation, or `%g` which picks `%f` or `%e` |
+| `%s`, `%v` | any printable value | the same text as `str(x)` or `"{x}"` |
+| `%%` | none | a literal `%` |
+
+Between `%` and the letter you can put flags, a width and a precision: `%5d` pads to 5 columns, `%-10s` aligns left, `%05d` pads with zeros, `%+d` always prints the sign. Widths of `%s` count characters, not bytes, so accented text lines up.
+
+`string.format` takes the same format and returns the text instead of printing it. The [strings guide](/en/docs/guide/strings) covers formatting in more detail.
+
+## Reading
+
+### input
+
+```taz
+pub fn input(prompt: str) -> str?
+```
+
+Prints `prompt`, then reads one line without its newline. Returns `none` at the end of input, which makes read loops short.
+
+```taz
+while (true) {
+  match (io.input("name? ")) {
+    none => break
+    name => io.print("hello {name}")
+  }
+}
+```
+
+### readline
+
+```taz
+pub extern fn readline() -> str!
+```
+
+Reads one line, without the `\n` or `\r\n`. At the end of input it returns the error `end of input`. Use it when you want the error rather than an optional.
+
+```taz
+@imp "tz/io"
+
+fn main() -> void! {
+  line = try io.readline()
+  io.print("got {line}")
+}
+```
+
+### readall
+
+```taz
+pub extern fn readall() -> str!
+```
+
+Reads the rest of stdin into one string.
+
+```taz
+@imp "tz/io"
+
+fn main() -> void! {
+  text = try io.readall()
+  io.print("{len(text)} bytes")
+}
+```
+
+<Callout title="See also">
+[`tz/term`](/en/docs/modules/term) asks questions (`confirm`, `ask`, `select`) and reads single keys. [`tz/color`](/en/docs/modules/color) builds colored strings.
+</Callout>

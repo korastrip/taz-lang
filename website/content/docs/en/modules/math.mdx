@@ -1,0 +1,174 @@
+---
+title: tz/math
+description: Constants, float functions from C, generic min and max, and integer arithmetic that reports overflow.
+---
+
+`tz/math` has the usual constants and functions, plus integer helpers that return `none` on overflow instead of stopping the program.
+
+```taz
+@imp "tz/math"
+```
+
+Remember that Taz never converts between `int` and `float` on its own. The float functions take `float` arguments: write `math.sqrt(float(n))`, not `math.sqrt(n)`.
+
+## Constants
+
+### pi, e, maxint and minint
+
+```taz
+pub let pi = 3.141592653589793
+pub let e = 2.718281828459045
+pub let maxint = 9223372036854775807
+pub let minint = -9223372036854775807 - 1
+```
+
+`pi` and `e` are floats. `maxint` and `minint` are the bounds of `int` (64-bit signed).
+
+```taz
+area = math.pi * r * r
+```
+
+## Float functions
+
+### sqrt and pow
+
+```taz
+pub extern fn sqrt(x: float) -> float
+pub extern fn pow(x: float, y: float) -> float
+```
+
+Square root, and `x` raised to the power `y`.
+
+```taz
+math.sqrt(2.0)          // 1.4142135623730951
+math.pow(2.0, 10.0)     // 1024.0
+```
+
+### floor, ceil, round, trunc and fabs
+
+```taz
+pub extern fn floor(x: float) -> float
+pub extern fn ceil(x: float) -> float
+pub extern fn round(x: float) -> float
+pub extern fn trunc(x: float) -> float
+pub extern fn fabs(x: float) -> float
+```
+
+Rounding down, up, to the nearest (half away from zero: `round(2.5)` is `3.0`), toward zero, and absolute value. They return a `float`; use `int(...)` to get an integer.
+
+```taz
+pages = int(math.ceil(float(total) / 20.0))
+```
+
+### sin, cos, tan, asin, acos, atan and atan2
+
+```taz
+pub extern fn sin(x: float) -> float
+pub extern fn cos(x: float) -> float
+pub extern fn tan(x: float) -> float
+pub extern fn asin(x: float) -> float
+pub extern fn acos(x: float) -> float
+pub extern fn atan(x: float) -> float
+pub extern fn atan2(y: float, x: float) -> float
+```
+
+Trigonometry in radians, from C `<math.h>`. `atan2(y, x)` gives the angle of the point `(x, y)`.
+
+```taz
+angle = math.atan2(1.0, 1.0)    // pi / 4
+```
+
+### exp, log, log2 and log10
+
+```taz
+pub extern fn exp(x: float) -> float
+pub extern fn log(x: float) -> float
+pub extern fn log2(x: float) -> float
+pub extern fn log10(x: float) -> float
+```
+
+Exponential, natural logarithm, base 2 and base 10 logarithms.
+
+```taz
+digits = int(math.log10(float(n))) + 1
+```
+
+### hypot
+
+```taz
+pub extern fn hypot(x: float, y: float) -> float
+```
+
+The length of the vector `(x, y)`, without overflow in the intermediate squares.
+
+```taz
+math.hypot(3.0, 4.0)    // 5.0
+```
+
+### inf, nan, isinf and isnan
+
+```taz
+pub extern fn inf() -> float
+pub extern fn nan() -> float
+pub fn isinf(x: float) -> bool
+pub fn isnan(x: float) -> bool
+```
+
+Positive infinity, a NaN value, and the tests for them. Float division by zero follows IEEE 754 and gives an infinity or NaN, it does not panic.
+
+```taz
+best = math.inf()
+for (d in distances) {
+  best = math.min(best, d)
+}
+```
+
+## Integers
+
+### abs
+
+```taz
+pub fn abs(x: int) -> int
+```
+
+Absolute value of an `int`. Panics on `minint`, whose absolute value does not fit.
+
+```taz
+math.abs(-5)    // 5
+```
+
+### checkadd, checksub, checkmul and checkdiv
+
+```taz
+pub fn checkadd(a: int, b: int) -> int?
+pub fn checksub(a: int, b: int) -> int?
+pub fn checkmul(a: int, b: int) -> int?
+pub fn checkdiv(a: int, b: int) -> int?
+```
+
+The four operations, returning `none` on overflow (and on division by zero for `checkdiv`) instead of the panic that `+`, `-`, `*` and `/` raise.
+
+```taz
+match (math.checkmul(size, count)) {
+  none => io.eprint("too large")
+  total => io.print("{total} bytes")
+}
+```
+
+## Generic functions
+
+### min, max and clamp
+
+```taz
+pub fn min[T](a: T, b: T) -> T
+pub fn max[T](a: T, b: T) -> T
+pub fn clamp[T](x: T, lo: T, hi: T) -> T
+```
+
+Smaller and larger of two values, and `x` limited to the range `lo` to `hi`. They work with any ordered type (`int`, `float`, `str`); both arguments must have the same type.
+
+```taz
+math.min(3, 7)              // 3
+math.max(2.5, 1.0)          // 2.5
+math.clamp(120, 0, 100)     // 100
+```

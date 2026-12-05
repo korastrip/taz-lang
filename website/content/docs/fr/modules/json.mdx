@@ -1,0 +1,257 @@
+---
+title: tz/json
+description: Lire, construire, interroger et afficher des valeurs JSON.
+---
+
+`tz/json` transforme un texte JSON en valeur `Json`, et inversement. Les objets gardent leurs clés dans l'ordre de lecture : une même entrée produit toujours la même sortie. Taz n'a pas de réflexion, la correspondance entre vos structs et le JSON s'écrit donc à la main, avec les accesseurs décrits plus bas.
+
+```taz
+@imp "tz/json"
+```
+
+## Le type Json
+
+### Json
+
+```taz
+pub enum Json {
+  null
+  bool(v: bool)
+  int(v: int)
+  num(v: float)
+  str(v: str)
+  arr(v: [Json])
+  obj(keys: [str], vals: [Json])
+}
+```
+
+Une valeur JSON. Un nombre qui tient dans un `int` devient `Json.int`, ce qui préserve les identifiants 64 bits ; les autres deviennent `Json.num`. Un objet est représenté par deux listes parallèles, `keys` et `vals`. Si une clé apparaît deux fois, elle garde sa première position et sa dernière valeur.
+
+```taz
+j = json.Json.str("bonjour")
+match (j) {
+  .str(s) => io.print(s)
+  .obj(keys, vals) => io.print("{len(keys)} clés")
+  _ => io.print("autre chose")
+}
+```
+
+## Lecture et écriture du texte
+
+### parse
+
+```taz
+pub fn parse(s: str) -> Json!
+```
+
+Analyse un document JSON. Les erreurs ont la forme `json: <problème> at line L, column C`. L'imbrication est limitée à 512 niveaux.
+
+```taz
+match (json.parse("[1, 2")) {
+  ok(v) => io.print(json.dump(v))
+  err(e) => io.print(e)   // json: unexpected end of input in array at line 1, column 6
+}
+```
+
+<Callout>
+Dans une chaîne Taz, `{` ouvre une interpolation. Pour une accolade littérale, écrivez `\{` et `\}` : `json.parse("\{\"a\": 1\}")`. Le JSON lu depuis un fichier ou un pipe n'a pas besoin d'échappement.
+</Callout>
+
+### dump
+
+```taz
+pub fn dump(j: Json) -> str
+```
+
+Texte compact. Les nombres prennent la forme la plus courte qui redonne la même valeur à la relecture (`1000`, `0.1`, `1e+21`) ; NaN et les infinis deviennent `null`.
+
+```taz
+io.print(json.dump(json.ints([1, 2, 3])))   // [1,2,3]
+```
+
+### pretty
+
+```taz
+pub fn pretty(j: Json) -> str
+```
+
+Texte indenté de deux espaces.
+
+```taz
+fs.write("out.json", json.pretty(doc))
+```
+
+### print, eprint
+
+```taz
+pub fn print(j: Json)
+pub fn eprint(j: Json)
+```
+
+Affichent `j` indenté, suivi d'un retour à la ligne, sur la sortie standard (`print`) ou la sortie d'erreur (`eprint`). C'est ce qu'il faut pour le mode `--json` d'un outil en ligne de commande.
+
+```taz
+if (m.bool("json")) {
+  json.print(rapport)
+}
+```
+
+## Construire des valeurs
+
+### object, array
+
+```taz
+pub fn object() -> Json
+pub fn array() -> Json
+```
+
+Un objet vide et un tableau vide, à remplir avec `set` et `add`.
+
+```taz
+o = json.object()
+o.set("nom", json.Json.str("ada"))
+```
+
+### strs, ints, nums
+
+```taz
+pub fn strs(l: [str]) -> Json
+pub fn ints(l: [int]) -> Json
+pub fn nums(l: [float]) -> Json
+```
+
+Un tableau JSON à partir d'une liste de chaînes, d'entiers ou de flottants.
+
+```taz
+o.set("tags", json.strs(["cli", "c99"]))
+o.set("tailles", json.ints([12, 40]))
+o.set("ratios", json.nums([0.5, 1.5]))
+```
+
+### frommap
+
+```taz
+pub fn frommap(m: {str: Json}) -> Json
+```
+
+Un objet à partir d'une map. Les clés sont triées octet par octet : la sortie ne dépend pas de l'ordre d'insertion.
+
+```taz
+compte: {str: json.Json} = {}
+compte["b"] = json.Json.int(2)
+compte["a"] = json.Json.int(1)
+io.print(json.dump(json.frommap(compte)))   // {"a":1,"b":2}
+```
+
+### Json.set
+
+```taz
+pub fn Json.set(self, key: str, v: Json)
+```
+
+Modifie un objet sur place : ajoute la clé, ou remplace sa valeur si elle existe déjà. Panique si la valeur n'est pas un objet.
+
+```taz
+o.set("total", json.Json.int(3))
+```
+
+### Json.add
+
+```taz
+pub fn Json.add(self, v: Json)
+```
+
+Ajoute un élément à la fin d'un tableau, sur place. Panique si la valeur n'est pas un tableau.
+
+```taz
+a = json.array()
+a.add(json.Json.str("x"))
+a.add(json.Json.null)
+```
+
+## Lire des valeurs
+
+### Json.get, Json.at
+
+```taz
+pub fn Json.get(self, key: str) -> Json?
+pub fn Json.at(self, i: int) -> Json?
+```
+
+Un membre d'objet ou un élément de tableau. Renvoie `none` si la clé ou l'indice n'existe pas, ou si la valeur n'est pas du bon genre.
+
+```taz
+nom = j.get("nom").unwrap().asstr().or("?")
+premier = j.get("items").unwrap().at(0)
+```
+
+### Json.size, Json.keys, Json.isnull
+
+```taz
+pub fn Json.size(self) -> int
+pub fn Json.keys(self) -> [str]
+pub fn Json.isnull(self) -> bool
+```
+
+`size` donne le nombre d'éléments d'un tableau ou de clés d'un objet (0 pour le reste). `keys` renvoie une copie des clés d'un objet (`[]` sinon). `isnull` vaut vrai pour `Json.null`.
+
+```taz
+for (k in j.keys()) {
+  io.print(k)
+}
+```
+
+### Json.asbool, Json.asint, Json.asnum, Json.asstr
+
+```taz
+pub fn Json.asbool(self) -> bool?
+pub fn Json.asint(self) -> int?
+pub fn Json.asnum(self) -> float?
+pub fn Json.asstr(self) -> str?
+```
+
+Lecture typée d'un scalaire, `none` si le genre ne correspond pas. `asint` accepte aussi un flottant de valeur entière (s'il tient dans un `int`) ; `asnum` accepte les entiers.
+
+```taz
+match (j.get("age")) {
+  none => io.print("âge inconnu")
+  a => io.print("âge {a.asint().or(0)}")
+}
+```
+
+### Json.aslist, Json.asmap, Json.strs
+
+```taz
+pub fn Json.aslist(self) -> [Json]?
+pub fn Json.asmap(self) -> {str: Json}?
+pub fn Json.strs(self) -> [str]?
+```
+
+`aslist` donne les éléments d'un tableau (partagés, pas copiés). `asmap` copie un objet dans une map. `strs` renvoie un tableau sous forme de `[str]` si tous ses éléments sont des chaînes, `none` sinon.
+
+```taz
+tags = j.get("tags").unwrap().strs().or([])
+for (item in j.get("items").unwrap().aslist().or([])) {
+  io.print(json.dump(item))
+}
+```
+
+## Exemple complet
+
+```taz
+@imp "tz/fs"
+@imp "tz/io"
+@imp "tz/json"
+
+fn main() -> void! {
+  doc = try json.parse(try fs.read("package.json"))
+  io.print(doc.get("name").unwrap().asstr().or("(sans nom)"))
+
+  sortie = json.object()
+  sortie.set("fichiers", json.strs(try fs.list(".")))
+  sortie.set("ok", json.Json.bool(true))
+  json.print(sortie)
+}
+```
+
+Voir aussi [tz/http](/fr/docs/modules/http), dont `getjson` et `Response.json` renvoient des valeurs `Json`.

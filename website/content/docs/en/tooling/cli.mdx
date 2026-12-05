@@ -1,0 +1,148 @@
+---
+title: taz commands
+description: run, build, emit, check, bind, lsp, test and new, with their options and exit codes.
+---
+
+One executable, `taz`, does everything: compiling, running, testing, generating C bindings and serving as a language server.
+
+```text
+taz run [file.tz] [args...]     compile (cached) and run; ./main.tz by default
+taz file.tz [args...]           same as run (for #!/usr/bin/env taz)
+taz build [file.tz] [-o app]    optimized native binary (--chaos, --static)
+taz check [file.tz]             parse and type-check only
+taz new <name>                  create a project folder with main.tz
+taz test [dir]                  run every *_test.tz
+taz emit file.tz -o dir         write the generated C and the runtime
+taz bind header.h [-o out.tz]   Taz declarations for a C header
+taz lsp                         language server for editors
+taz --version                   print the version
+```
+
+## taz run
+
+```sh
+taz run tool.tz --verbose file.txt
+```
+
+Compiles the program if the source changed, then runs it with the arguments that follow. The binary is cached under a hash of the generated C, the runtime files, the taz version, the C compiler and the flags, so an unchanged script starts without recompiling. The runtime and standard modules are compiled once per machine: editing a script recompiles only its own modules.
+
+`taz file.tz` does the same, which lets a script start with `#!/usr/bin/env taz` and run as `./file.tz`.
+
+The program keeps its own exit code: 0 on success, 1 when `main() -> void!` returns an error, 101 after a panic. `taz run` compiles with the fault injection of `tz/chaos` enabled.
+
+## taz build
+
+```sh
+taz build tool.tz -o tool
+```
+
+Writes an optimized (`-O2`) binary of a few dozen kilobytes that only needs the C library (plus libcurl or SQLite if you use `tz/http` or `tz/sqlite`).
+
+| Option | Effect |
+|---|---|
+| `-o app` | output binary; by default named after the file or, for a project, the folder |
+| `--chaos` | keeps `chaos.fail` and `chaos.delay` active; without it they are compiled out |
+| `--static` | links everything in (Linux), so the binary runs on any distribution |
+
+`taz build` compiles for the machine it runs on. To ship a tool for several platforms, build it on each one; the [tz/cli](/en/docs/modules/cli) page describes the reusable GitHub workflow of the repository that does it for you.
+
+## taz emit
+
+```sh
+taz emit tool.tz -o out/
+cc -std=c99 out/*.c -lm -o tool
+```
+
+Writes the generated C and the runtime files it needs, without compiling. `out/` holds one `<module>.tz.c` and one `<module>.tz.h` per Taz module. Every function starts with a `/* file.tz:line */` comment, temporaries are named `_t1`, `_t2`, and only code reachable from `main` is emitted. The same input always produces the same bytes.
+
+## taz check
+
+```sh
+taz check tool.tz
+```
+
+Parses and type-checks only, no code generation. Errors show the file, line, column, the offending line and a hint when there is one:
+
+```text
+script.tz:12:9: error: cannot add int and str
+    total = total + nom
+            ^~~~~~~~~~~
+hint: convert with str(total) or int(nom)
+```
+
+One run reports every error of the file.
+
+## Projects and taz new
+
+A project is a directory with a `main.tz`. With no file named, `taz run`, `taz build` and `taz check` use `./main.tz`. `taz run` then passes every argument to the program, and `taz build` names the binary after the directory.
+
+```sh
+taz new hello
+cd hello
+taz run Ada        # Hello, Ada!
+taz check
+taz build          # writes ./hello
+```
+
+`taz new <name>` creates the directory with four files:
+
+| File | Content |
+|---|---|
+| `main.tz` | the program, starting at `fn main()` |
+| `greet.tz` | a second file, imported by `main.tz` with `@imp "./greet"` |
+| `taz.toml` | empty; C libraries to link, if any |
+| `.gitignore` | ignores the built binaries |
+
+[Projects and modules](/en/docs/guide/modules) explains how to split a program into files.
+
+## taz bind
+
+```sh
+taz bind zlib.h -o z.tz
+```
+
+Reads a C header and writes the matching Taz declarations in an `@impc` block. It binds prototypes, opaque struct typedefs, enum constants, scalar typedefs and numeric `#define`s. What it cannot translate (variadic functions, function pointers, globals, struct fields, non-numeric macros) is listed on stderr. See [Calling C](/en/docs/guide/c-interop).
+
+## taz lsp
+
+Runs the language server on stdin and stdout. Your editor starts it for you; see [Editors and language server](/en/docs/tooling/editors).
+
+## taz test
+
+```sh
+taz test            # current directory
+taz test tests/
+```
+
+Finds every `*_test.tz` file under the directory, runs each one with `taz run` and prints `PASS` or `FAIL` from its exit code. A test fails when it exits with a non-zero code, for example after a failed `assert`:
+
+```taz
+@imp "tz/string"
+
+fn main() {
+  assert(string.trim("  a ") == "a", "trim")
+  assert(len(string.split("a,b", ",")) == 2)
+}
+```
+
+```text
+PASS strings_test.tz
+1 passed, 0 failed
+```
+
+The command exits with 1 if any test failed.
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | success |
+| 1 | the compiler reported errors (or, for a program, `main() -> void!` returned an error) |
+| 2 | usage error |
+| 101 | the program panicked (overflow, index out of bounds, `unwrap` of `none`...) |
+
+## Environment variables
+
+`TAZ_CC` picks the C compiler, `TAZ_CACHE_DIR` moves the cache, `TAZ_HOME` reads the runtime and standard library from a source tree instead of the binary. See [Installation](/en/docs/installation#environment-variables).
+
+C libraries to link are declared in a `taz.toml` next to the program (`links`, `includes`, `libdirs`, `cflags`). See [Calling C](/en/docs/guide/c-interop).

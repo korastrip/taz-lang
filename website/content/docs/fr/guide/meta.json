@@ -1,0 +1,4 @@
+{
+  "title": "Guide",
+  "pages": ["variables", "control-flow", "functions", "structs-enums", "errors", "optionals", "strings", "modules", "memory", "c-interop"]
+}

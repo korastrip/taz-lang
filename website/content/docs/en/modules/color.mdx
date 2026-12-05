@@ -1,0 +1,150 @@
+---
+title: tz/color
+description: Colors and text styles for terminal output, returned as plain strings.
+---
+
+`tz/color` adds colors and styles (ANSI escape sequences) to text. Every function returns a `str`, so the result goes anywhere a string goes: interpolation, `io.print`, a table cell.
+
+```taz
+@imp "tz/color"
+```
+
+```taz
+io.print("status: {color.green("ok")}, {color.bold(color.red("2 failed"))}")
+io.print(color.style(" FAIL ", "bold white on red"))
+io.printc("done", "green")    // the same through tz/io
+```
+
+## When colors are written
+
+Colors appear only when the stream is a terminal and `TERM` is not `dumb`. Output redirected to a file or piped to another program stays plain text, so `grep` and log files see no escape codes.
+
+Two environment variables override the detection, following the [no-color.org](https://no-color.org) convention:
+
+- `NO_COLOR` (non-empty) turns colors off.
+- `FORCE_COLOR` or `CLICOLOR_FORCE` turns them on, even in a pipe. The value `0` turns them off.
+
+On Windows, the console's ANSI mode is enabled the first time a color is used. A colored string nested inside another keeps the outer color after it ends.
+
+## Shortcuts
+
+### Foreground colors
+
+```taz
+pub fn black(s: str) -> str
+pub fn red(s: str) -> str
+pub fn green(s: str) -> str
+pub fn yellow(s: str) -> str
+pub fn blue(s: str) -> str
+pub fn magenta(s: str) -> str
+pub fn cyan(s: str) -> str
+pub fn white(s: str) -> str
+pub fn gray(s: str) -> str
+```
+
+`s` in that color, for stdout.
+
+```taz
+io.print("{color.yellow("warning")}: 3 files skipped")
+```
+
+### Text styles
+
+```taz
+pub fn bold(s: str) -> str
+pub fn dim(s: str) -> str
+pub fn italic(s: str) -> str
+pub fn underline(s: str) -> str
+pub fn inverse(s: str) -> str
+pub fn strike(s: str) -> str
+```
+
+`s` with that style, for stdout. Styles and colors nest.
+
+```taz
+io.print(color.bold(color.cyan("Taz")))
+```
+
+## Any combination
+
+### style
+
+```taz
+pub fn style(s: str, spec: str) -> str
+```
+
+Applies a style written as a list of words, for stdout:
+
+- modifiers: `bold dim italic underline blink inverse hidden strike`
+- colors: `black red green yellow blue magenta cyan white gray`, `bright-red` to `bright-white`, or `#rrggbb` for 24-bit color
+- background: `on` followed by a color, as in `white on red` or `on #202020`
+
+An unknown word is a programming error and panics.
+
+```taz
+io.print(color.style(" PASS ", "bold black on green"))
+io.print(color.style("Taz", "bold #ff6b2c"))
+```
+
+### rgb
+
+```taz
+pub fn rgb(s: str, r: int, g: int, b: int) -> str
+```
+
+A 24-bit foreground color. Each component is clamped to 0..255.
+
+```taz
+io.print(color.rgb("orange", 255, 107, 44))
+```
+
+### paint
+
+```taz
+pub fn paint(s: str, spec: str, stream: int) -> str
+```
+
+Same as `style`, for a given stream: 1 for stdout, 2 for stderr. Use it for text you write to stderr, so the colors follow stderr's terminal detection rather than stdout's.
+
+```taz
+io.eprint(color.paint("error: disk full", "bold red", 2))
+```
+
+### enabled
+
+```taz
+pub extern fn enabled(stream: int) -> bool
+```
+
+True when colors are written to stream 1 (stdout) or 2 (stderr).
+
+```taz
+bar = if (color.enabled(1)) { color.green("■") } else { "#" }
+```
+
+## Measuring colored text
+
+### strip
+
+```taz
+pub fn strip(s: str) -> str
+```
+
+Removes every ANSI escape sequence from `s`.
+
+```taz
+try fs.write("report.txt", color.strip(report))
+```
+
+### width
+
+```taz
+pub fn width(s: str) -> int
+```
+
+Number of characters of `s` once the escape sequences are removed. Use it to align colored text, since `len` counts the bytes of the escape codes too.
+
+```taz
+s = color.red("abc")
+io.print("{color.width(s)}")    // 3
+```

@@ -1,0 +1,148 @@
+---
+title: Commandes taz
+description: run, build, emit, check, bind, lsp, test et new, avec leurs options et leurs codes de sortie.
+---
+
+Un seul exécutable, `taz`, fait tout : compiler, lancer, tester, générer des liaisons C et servir de serveur de langage.
+
+```text
+taz run [file.tz] [args...]     compile (en cache) puis lance ; ./main.tz par défaut
+taz file.tz [args...]           comme run (pour #!/usr/bin/env taz)
+taz build [file.tz] [-o app]    binaire natif optimisé (--chaos, --static)
+taz check [file.tz]             analyse et vérification des types seulement
+taz new <name>                  crée un dossier de projet avec main.tz
+taz test [dir]                  lance chaque *_test.tz
+taz emit file.tz -o dir         écrit le C généré et le runtime
+taz bind header.h [-o out.tz]   déclarations Taz pour un en-tête C
+taz lsp                         serveur de langage pour les éditeurs
+taz --version                   affiche la version
+```
+
+## taz run
+
+```sh
+taz run outil.tz --verbose fichier.txt
+```
+
+Compile le programme si la source a changé, puis le lance avec les arguments qui suivent. Le binaire est rangé dans le cache sous une empreinte du C généré, des fichiers du runtime, de la version de taz, du compilateur C et des options. Un script inchangé démarre donc sans recompiler. Le runtime et les modules standard sont compilés une fois par machine : modifier un script ne recompile que ses propres modules.
+
+`taz fichier.tz` fait la même chose, ce qui permet de commencer un script par `#!/usr/bin/env taz` et de le lancer avec `./fichier.tz`.
+
+Le programme garde son propre code de sortie : 0 en cas de succès, 1 si `main() -> void!` renvoie une erreur, 101 après une panique. `taz run` compile avec l'injection de fautes de `tz/chaos` activée.
+
+## taz build
+
+```sh
+taz build outil.tz -o outil
+```
+
+Produit un binaire optimisé (`-O2`) de quelques dizaines de kilo-octets, qui ne dépend que de la bibliothèque C (plus libcurl ou SQLite si vous utilisez `tz/http` ou `tz/sqlite`).
+
+| Option | Effet |
+|---|---|
+| `-o app` | nom du binaire ; par défaut, le nom du fichier ou, pour un projet, celui du dossier |
+| `--chaos` | garde `chaos.fail` et `chaos.delay` actifs ; sans cette option, ils sont retirés à la compilation |
+| `--static` | lie tout statiquement (Linux) : le binaire tourne sur n'importe quelle distribution |
+
+`taz build` compile pour la machine sur laquelle il tourne. Pour publier un outil sur plusieurs plateformes, construisez-le sur chacune ; la page [tz/cli](/fr/docs/modules/cli) décrit le workflow GitHub réutilisable du dépôt qui le fait pour vous.
+
+## taz emit
+
+```sh
+taz emit outil.tz -o out/
+cc -std=c99 out/*.c -lm -o outil
+```
+
+Écrit le C généré et les fichiers du runtime dont il a besoin, sans compiler. `out/` contient un `<module>.tz.c` et un `<module>.tz.h` par module Taz. Chaque fonction est précédée d'un commentaire `/* fichier.tz:ligne */`, les temporaires s'appellent `_t1`, `_t2`, et seul le code atteignable depuis `main` est émis. La même entrée produit toujours les mêmes octets.
+
+## taz check
+
+```sh
+taz check outil.tz
+```
+
+Analyse et vérifie les types, sans générer de code. Les erreurs indiquent le fichier, la ligne, la colonne, la ligne fautive et un indice quand il y en a un :
+
+```text
+script.tz:12:9: error: cannot add int and str
+    total = total + nom
+            ^~~~~~~~~~~
+hint: convert with str(total) or int(nom)
+```
+
+Toutes les erreurs d'un fichier sont signalées en une seule passe.
+
+## Projets et taz new
+
+Un projet est un dossier qui contient un `main.tz`. Sans nom de fichier, `taz run`, `taz build` et `taz check` utilisent `./main.tz`. Avec `taz run`, tous les arguments vont alors au programme, et `taz build` nomme le binaire d'après le dossier.
+
+```sh
+taz new hello
+cd hello
+taz run Ada        # Hello, Ada!
+taz check
+taz build          # produit ./hello
+```
+
+`taz new <nom>` crée le dossier avec quatre fichiers :
+
+| Fichier | Contenu |
+|---|---|
+| `main.tz` | le programme, qui commence à `fn main()` |
+| `greet.tz` | un second fichier, importé par `main.tz` avec `@imp "./greet"` |
+| `taz.toml` | vide ; les bibliothèques C à lier, s'il y en a |
+| `.gitignore` | ignore les binaires produits |
+
+La page [Projets et modules](/fr/docs/guide/modules) explique comment découper un programme en fichiers.
+
+## taz bind
+
+```sh
+taz bind zlib.h -o z.tz
+```
+
+Lit un en-tête C et écrit les déclarations Taz correspondantes dans un bloc `@impc`. Il traduit les prototypes, les typedefs de structures opaques, les constantes d'enum, les typedefs scalaires et les `#define` numériques. Ce qu'il ne sait pas traduire (fonctions variadiques, pointeurs de fonction, variables globales, champs de structures, macros non numériques) est listé sur la sortie d'erreur. Voir [Appeler du C](/fr/docs/guide/c-interop).
+
+## taz lsp
+
+Lance le serveur de langage sur l'entrée et la sortie standard. Votre éditeur le démarre pour vous ; voir [Éditeurs et serveur de langage](/fr/docs/tooling/editors).
+
+## taz test
+
+```sh
+taz test            # dossier courant
+taz test tests/
+```
+
+Cherche tous les fichiers `*_test.tz` sous le dossier, lance chacun avec `taz run` et affiche `PASS` ou `FAIL` selon son code de sortie. Un test échoue dès qu'il sort avec un code non nul, par exemple après un `assert` raté :
+
+```taz
+@imp "tz/string"
+
+fn main() {
+  assert(string.trim("  a ") == "a", "trim")
+  assert(len(string.split("a,b", ",")) == 2)
+}
+```
+
+```text
+PASS strings_test.tz
+1 passed, 0 failed
+```
+
+La commande sort avec 1 si au moins un test a échoué.
+
+## Codes de sortie
+
+| Code | Signification |
+|---|---|
+| 0 | succès |
+| 1 | le compilateur a signalé des erreurs (ou, pour un programme, `main() -> void!` a renvoyé une erreur) |
+| 2 | erreur d'utilisation de la commande |
+| 101 | panique du programme lancé (débordement, index hors limites, `unwrap` de `none`...) |
+
+## Variables d'environnement
+
+`TAZ_CC` choisit le compilateur C, `TAZ_CACHE_DIR` déplace le cache, `TAZ_HOME` lit le runtime et la bibliothèque standard dans un dépôt plutôt que dans le binaire. Voir [Installation](/fr/docs/installation#variables-denvironnement).
+
+Les bibliothèques C à lier se déclarent dans un `taz.toml` placé à côté du programme (`links`, `includes`, `libdirs`, `cflags`). Voir [Appeler du C](/fr/docs/guide/c-interop).

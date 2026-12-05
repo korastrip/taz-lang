@@ -1,0 +1,80 @@
+---
+title: Installation
+description: Build taz from source, put it on your PATH and set up your editor.
+---
+
+## Requirements
+
+You need a C99 compiler: `cc`, `gcc`, `clang`, or `cl` (MSVC) on Windows. Nothing else. The Taz compiler is written in dependency-free C99, and the runtime and standard library are embedded in the `taz` binary.
+
+Two modules need a system library: `tz/http` uses libcurl and `tz/sqlite` uses SQLite. libcurl is already there on macOS and most Linux distributions; on Debian or Ubuntu, `apt install libcurl4-openssl-dev` provides the headers.
+
+## macOS and Linux
+
+```sh
+git clone https://github.com/korastrip/taz-lang taz && cd taz
+make                 # builds build/taz, with runtime/ and lib/tz/ embedded
+cp build/taz /usr/local/bin/
+```
+
+If `/usr/local/bin` needs administrator rights, use `sudo cp`, or copy the binary to a directory on your `PATH` such as `~/.local/bin`.
+
+The repository also has a few check targets:
+
+| Command | What it does |
+|---|---|
+| `make test` | runs the golden tests |
+| `make quality` | compiles every test program with `-Wall -Wextra -Wpedantic -Wconversion -Werror` and runs it under ASan and UBSan |
+| `make fuzz` | throws random sources at the parser and type checker |
+
+## Windows
+
+Open a Visual Studio "Developer Command Prompt" (or run `vcvarsall.bat`), then from the root of the repository:
+
+```bat
+build.bat
+```
+
+The script writes `build\taz.exe`. Copy it to a directory on your `PATH`.
+
+## Check the installation
+
+```sh
+taz --version
+```
+
+```text
+taz 0.1.0
+```
+
+Run without arguments, `taz` prints the list of commands. For a full round trip, save this as `hello.tz`:
+
+```taz
+@imp "tz/io"
+
+fn main() {
+  io.print("hello")
+}
+```
+
+and run `taz run hello.tz`.
+
+## Environment variables
+
+| Variable | Effect |
+|---|---|
+| `TAZ_CC` | picks the C compiler. Otherwise taz tries tcc, cc, gcc, clang and cl, in that order. `taz build` prefers cc, gcc or clang over tcc. |
+| `TAZ_CACHE_DIR` | moves the `taz run` cache. Default: `$XDG_CACHE_HOME/taz`, `~/Library/Caches/taz` on macOS, `%LOCALAPPDATA%\taz` on Windows. |
+| `TAZ_HOME` | points to a Taz source tree: `runtime/` and `lib/tz/` are read from there instead of the copies built into the binary. Useful when you work on the standard library. |
+
+<Callout title="TinyCC">
+When `tcc` is installed, `taz run` uses it first on x86: a cold compile of a 200-line script then takes around ten milliseconds. On ARM64 the search starts at `cc`, because the ARM64 backend of tcc 0.9.27 miscompiles some calls. `TAZ_CC=tcc` still forces it.
+</Callout>
+
+## Editor setup
+
+Taz ships a language server, `taz lsp`, that any LSP-capable editor can start. It underlines the errors of `taz check` as you type and offers completion.
+
+For Zed, there is an extension in `editors/zed/` in the repository: syntax highlighting (including interpolation), indentation, outline, a run button on `fn main()`, and diagnostics through `taz lsp`. Install it with the `zed: install dev extension` command and pick the `editors/zed` directory. The `taz` binary must be on the `PATH` that Zed sees.
+
+[Editors and language server](/en/docs/tooling/editors) covers the details and other editors.

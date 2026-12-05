@@ -1,0 +1,141 @@
+---
+title: Structs, enums and methods
+description: Records with struct, tagged unions with enum, and methods declared on both.
+---
+
+## Structs
+
+A struct groups named fields, one per line:
+
+```taz
+struct Point {
+  x: float
+  y: float
+}
+```
+
+A literal names every field. Fields are read and written with a dot:
+
+```taz
+p = Point{x: 3.0, y: 4.0}
+p.x = 5.0
+io.print("{p.x}, {p.y}")
+```
+
+A literal can span several lines, with commas between fields:
+
+```taz
+user = User{
+  name: "ada",
+  age: 36,
+}
+```
+
+### Structs are values
+
+Assigning a struct, passing it to a function or storing it in a list copies it:
+
+```taz
+a = Point{x: 3.0, y: 4.0}
+b = a
+b.x = 10.0
+io.print("{a.x} {b.x}")   // 3.0 10.0
+```
+
+A field that holds a list or a map still points to the same list after the copy, because lists and maps are shared (see [Memory](/en/docs/guide/memory)). Some standard types use this on purpose: `term.Progress` keeps its state in a list, so copies of a progress bar all move the same bar.
+
+## Methods
+
+A method is a function declared as `fn Type.name(self, ...)` and called with a dot:
+
+```taz
+@imp "tz/math"
+
+fn Point.norm(self) -> float {
+  math.sqrt(self.x * self.x + self.y * self.y)
+}
+
+fn Point.moved(self, dx: float) -> Point {
+  Point{x: self.x + dx, y: self.y}
+}
+
+fn main() {
+  p = Point{x: 3.0, y: 4.0}
+  print("{p.norm()}")          // 5.0
+  print("{p.moved(1.0).x}")    // 4.0
+}
+```
+
+`self` receives a copy of the value and is immutable, like any parameter. A method that "changes" a struct returns a new one, as `moved` does above. To mutate shared state, keep it in a list or map field.
+
+## Enums
+
+An enum lists its variants, one per line. A variant can carry fields:
+
+```taz
+enum Shape {
+  circle(r: float)
+  rect(w: float, h: float)
+  empty
+}
+```
+
+Build a value with `Type.variant(...)`, or `Type.variant` for a variant without fields:
+
+```taz
+shapes = [Shape.circle(1.0), Shape.rect(2.0, 3.0), Shape.empty]
+```
+
+Variants without fields can be compared with `==`:
+
+```taz
+if (c == Color.red) {
+  io.print("red")
+}
+```
+
+When no variant of an enum has fields, `str(c)`, `"{c}"`, `print(c)` and `%s` give the variant name (`red`). Enums with fields have to be formatted with a `match`.
+
+### Matching on an enum
+
+`match` picks the variant and binds its fields. When the type of the subject is known, write `.circle(r)` instead of `Shape.circle(r)`:
+
+```taz
+fn area(s: Shape) -> float {
+  match (s) {
+    .circle(r) => 3.14159 * r * r
+    .rect(w, h) => w * h
+    .empty => 0.0
+  }
+}
+```
+
+Sub-patterns can be literals or `_`: `.rect(w, 2.0)` matches only rectangles of height 2.0, `Shape.rect(_, _)` ignores both fields.
+
+A `match` must cover every variant. If one is missing and there is no `_ =>` arm, the program does not compile. Adding a variant to an enum therefore points you to every `match` that needs updating.
+
+### Methods on enums
+
+Enums get methods the same way as structs:
+
+```taz
+fn Shape.name(self) -> str {
+  match (self) {
+    .circle(_) => "circle"
+    .rect(_, _) => "rect"
+    .empty => "empty"
+  }
+}
+```
+
+### Iterating over the variants
+
+When no variant has fields, `for (t in FileType)` walks the variants in declaration order, and `for (i, t in FileType)` adds the index. See [Control flow](/en/docs/guide/control-flow#iterating-over-an-enum).
+
+## Types from other modules
+
+A `pub struct` or `pub enum` declared in another module is used with the module prefix: `json.Json`, `os.Output`, `geo.Point{x: 5, y: 5}`, `geo.Dir.north`. See [Projects and modules](/en/docs/guide/modules).
+
+## Generic types
+
+`struct Box[T]` and `enum Tree[T]` take type parameters. See [Functions and generics](/en/docs/guide/functions#generic-structs-and-enums).

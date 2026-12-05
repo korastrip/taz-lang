@@ -1,0 +1,87 @@
+---
+title: Optionals
+description: Values that may be absent, with T?, none, match and .or().
+---
+
+Taz has no null. A value that may be missing has an optional type `T?`: it holds either a `T` or `none`.
+
+## Creating optionals
+
+`none` is the empty value. A plain `T` converts to `T?` automatically, which is the only implicit conversion in the language:
+
+```taz
+fn find_user(id: int) -> str? {
+  if (id == 1) {
+    return "ada"     // str becomes str?
+  }
+  none
+}
+
+port: int? = none
+port = 8080
+```
+
+## Where optionals come from
+
+| Expression | Type |
+|---|---|
+| `m[k]` on a map `{K: V}` | `V?` (`none` when the key is absent) |
+| `m.get(k)` | `V?`, same as `m[k]` |
+| `l.pop()` on a list | `T?` (`none` when the list is empty) |
+| `string.find(s, sub)` | `int?` |
+| `os.env(name)` | `str?` |
+| `io.input(prompt)` | `str?` (`none` at the end of input) |
+| `json` accessors like `j.get(key)`, `j.asint()` | `Json?`, `int?`... |
+
+## Unwrapping with match
+
+A `match` with a `none` arm and a name pattern unwraps the value. The name is bound to the value inside the optional:
+
+```taz
+ages = {"ada": 36}
+match (ages["ada"]) {
+  none => io.print("unknown")
+  age => io.print("ada is {age}")
+}
+```
+
+`some(v)` is accepted as well, if you find it clearer:
+
+```taz
+match (ages["bob"]) {
+  none => io.print("bob is unknown")
+  some(a) => io.print("bob is {a}")
+}
+```
+
+## Methods
+
+| Method | Gives |
+|---|---|
+| `o.or(default)` | the value, or `default` when it is `none` |
+| `o.unwrap()` | the value; panics with `unwrap of none` when it is `none` |
+| `o.is_some()`, `o.is_none()` | a `bool` |
+
+```taz
+io.print(find_user(2).or("nobody"))      // nobody
+count = ages["bob"].or(0)
+stack = [1, 2]
+top = stack.pop().or(-1)                  // 2
+```
+
+An optional cannot be interpolated or printed directly. `"{ages["ada"]}"` is a compile error: unwrap it first with `match` or `.or(...)`.
+
+## Optionals and results
+
+`T?` means "maybe absent", `T!` means "maybe failed, with a message". Functions that can only fail in one obvious way, like a lookup, return `T?`. Functions where the reason matters, like reading a file, return `T!` (see [Errors](/en/docs/guide/errors)).
+
+`try` works on results, not on optionals. To turn an optional into an error, match it:
+
+```taz
+fn home() -> str! {
+  match (os.env("HOME")) {
+    none => err("HOME is not set")
+    h => h
+  }
+}
+```

@@ -1,0 +1,53 @@
+@import 'tailwindcss';
+@import 'fumadocs-ui/css/neutral.css';
+@import 'fumadocs-ui/css/preset.css';
+
+/* Taz brand: orange #FF6B2C, amber #FFB347 */
+@theme {
+  --color-taz-orange: #ff6b2c;
+  --color-taz-amber: #ffb347;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root {
+  --color-fd-primary: #ff6b2c;
+  --color-fd-primary-foreground: #ffffff;
+  --color-fd-ring: #ff6b2c;
+}
+
+.dark {
+  --color-fd-primary: #ff7a40;
+  --color-fd-primary-foreground: #1a0d05;
+  --color-fd-ring: #ff7a40;
+}
+
+html {
+  scrollbar-gutter: stable;
+}
+
+html > body[data-scroll-locked] {
+  margin-right: 0px !important;
+  --removed-body-scroll-bar-size: 0px !important;
+}
+
+/* links in the docs body use the brand color */
+.prose a:not([data-card]) {
+  text-decoration-color: color-mix(in oklab, var(--color-fd-primary) 60%, transparent);
+}
+
+/* home page code sample (dual theme output of Shiki) */
+.taz-code pre {
+  margin: 0;
+  padding: 1.25rem;
+  overflow-x: auto;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  background: transparent !important;
+}
+.taz-code span {
+  color: var(--shiki-light);
+}
+.dark .taz-code span {
+  color: var(--shiki-dark);
+}

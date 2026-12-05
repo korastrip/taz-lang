@@ -1,0 +1,87 @@
+---
+title: Optionnels
+description: Les valeurs qui peuvent manquer, avec T?, none, match et .or().
+---
+
+Taz n'a pas de valeur nulle. Une valeur qui peut manquer a un type optionnel `T?` : elle contient soit un `T`, soit `none`.
+
+## Créer un optionnel
+
+`none` est la valeur vide. Un `T` ordinaire se convertit tout seul en `T?` ; c'est la seule conversion implicite du langage.
+
+```taz
+fn chercher(id: int) -> str? {
+  if (id == 1) {
+    return "ada"     // la str devient une str?
+  }
+  none
+}
+
+port: int? = none
+port = 8080
+```
+
+## D'où viennent les optionnels
+
+| Expression | Type |
+|---|---|
+| `m[k]` sur une map `{K: V}` | `V?` (`none` si la clé est absente) |
+| `m.get(k)` | `V?`, comme `m[k]` |
+| `l.pop()` sur une liste | `T?` (`none` si la liste est vide) |
+| `string.find(s, sub)` | `int?` |
+| `os.env(name)` | `str?` |
+| `io.input(prompt)` | `str?` (`none` en fin d'entrée) |
+| les accesseurs `json` comme `j.get(key)` ou `j.asint()` | `Json?`, `int?`… |
+
+## Déballer avec match
+
+Un `match` avec un bras `none` et un motif nommé déballe la valeur : le nom désigne la valeur contenue.
+
+```taz
+ages = {"ada": 36}
+match (ages["ada"]) {
+  none => io.print("inconnue")
+  age => io.print("ada a {age} ans")
+}
+```
+
+`some(v)` est aussi accepté, si vous le trouvez plus lisible :
+
+```taz
+match (ages["bob"]) {
+  none => io.print("bob est inconnu")
+  some(a) => io.print("bob a {a} ans")
+}
+```
+
+## Méthodes
+
+| Méthode | Donne |
+|---|---|
+| `o.or(defaut)` | la valeur, ou `defaut` si c'est `none` |
+| `o.unwrap()` | la valeur ; panique avec `unwrap of none` si c'est `none` |
+| `o.is_some()`, `o.is_none()` | un `bool` |
+
+```taz
+io.print(chercher(2).or("personne"))     // personne
+nb = ages["bob"].or(0)
+pile = [1, 2]
+sommet = pile.pop().or(-1)                // 2
+```
+
+On ne peut ni interpoler ni afficher directement un optionnel : `"{ages["ada"]}"` est une erreur de compilation. Déballez-le d'abord avec `match` ou `.or(...)`.
+
+## Optionnels ou résultats ?
+
+`T?` veut dire « peut-être absent », `T!` veut dire « peut-être en échec, avec un message ». Une fonction qui ne peut échouer que d'une seule façon évidente, comme une recherche, renvoie `T?`. Une fonction dont la raison de l'échec compte, comme la lecture d'un fichier, renvoie `T!` (voir [Erreurs](/fr/docs/guide/errors)).
+
+`try` s'applique aux résultats, pas aux optionnels. Pour transformer un optionnel en erreur, filtrez-le :
+
+```taz
+fn dossier_perso() -> str! {
+  match (os.env("HOME")) {
+    none => err("HOME n'est pas défini")
+    h => h
+  }
+}
+```

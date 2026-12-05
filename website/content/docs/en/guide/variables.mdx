@@ -1,0 +1,176 @@
+---
+title: Variables and types
+description: How to declare variables, which types exist and how numbers behave.
+---
+
+## Statements and comments
+
+A newline ends a statement. There are no semicolons. A statement continues on the next line when the line ends with a binary operator or a comma, or while a `(`, `[` or `{` is still open:
+
+```taz
+total = price * quantity +
+  shipping
+names = [
+  "ada",
+  "linus",
+]
+```
+
+Comments are `//` to the end of the line, and `/* ... */`, which can be nested.
+
+## Declaring a variable
+
+The first assignment to a name declares it and fixes its type. There is no keyword:
+
+```taz
+total = 0          // int
+ratio = 0.5        // float
+name = "ada"       // str
+done = false       // bool
+```
+
+Assigning a value of another type later is a compile error:
+
+```text
+script.tz:7:11: error: cannot assign str to 'total', which has type int
+      total = "a"
+              ^~~
+hint: a variable keeps the type of its first assignment
+```
+
+`let` declares a binding that cannot be reassigned:
+
+```taz
+let pi = 3.14159
+pi = 3.0   // error: cannot assign to immutable variable 'pi'
+```
+
+Function parameters and loop variables are immutable too. A name cannot be declared again in an inner block: the compiler rejects the shadowing and asks you to pick another name.
+
+## Type annotations
+
+Types are inferred. Write one only when the compiler has nothing to infer from, typically an empty list or map:
+
+```taz
+names: [str] = []
+ages: {str: int} = {}
+port: int? = none
+```
+
+## Built-in types
+
+| Type | Meaning | C representation |
+|---|---|---|
+| `int` | 64-bit signed integer | `int64_t` |
+| `float` | 64-bit floating point number | `double` |
+| `bool` | `true` or `false` | `bool` |
+| `str` | immutable UTF-8 string, see [Strings](/en/docs/guide/strings) | pointer + length |
+| `[T]` | growable list of `T` | refcounted struct |
+| `{K: V}` | hash map, keys of type `int`, `str` or `bool` | refcounted struct |
+| `T?` | optional, see [Optionals](/en/docs/guide/optionals) | struct with a flag |
+| `T!` | result, see [Errors](/en/docs/guide/errors) | struct with a flag and a message |
+| `range` | a range of integers, `1...10` or `0..<n` | struct |
+
+A list holds one element type, inferred from its elements: `[1, 2, 3]` is `[int]` and `[1, "two"]` does not compile. Lists and maps are described in more detail in [Memory](/en/docs/guide/memory).
+
+```taz
+nums = [1, 2, 3]
+first = nums[0]
+ages = {"ada": 36, "linus": 29}
+ages["grace"] = 85
+```
+
+## Ranges as values
+
+`a...b` includes `b`, `a..<b` stops before it. A range is a value of type `range`: you can store it, pass it to a function or loop over it.
+
+```taz
+fn total(r: range) -> int {
+  s = 0
+  for (i in r) {
+    s += i
+  }
+  s
+}
+
+fn main() {
+  print("{total(1...4)} {total(0..<4)}")   // 10 6
+}
+```
+
+## No implicit conversions
+
+`int` and `float` never mix. `1.0 + 2` is an error. Convert explicitly:
+
+```taz
+n = 7
+half = float(n) / 2.0     // 3.5
+back = int(3.9)           // 3, truncated toward zero
+label = str(n) + " items"
+```
+
+`str(x)` accepts `int`, `float`, `bool`, `str` and enums without fields (it gives the variant name). To read a number from text, use `string.parseint` or `string.parsefloat` from [tz/string](/en/docs/modules/string), which return a result.
+
+The only implicit conversion is from `T` to `T?`: a plain value is accepted where an optional is expected.
+
+## Checked arithmetic
+
+Integer arithmetic is checked. An overflow, a division or modulo by zero, an index out of bounds or `int(x)` on a float that does not fit stops the program with the file and line, and exit code 101:
+
+```text
+script.tz:6: panic: integer overflow
+```
+
+Float division follows IEEE 754: `1.0 / 0.0` is `inf`, no panic.
+
+When you want wrapping arithmetic (hashes, checksums), use `+%`, `-%` and `*%`:
+
+```taz
+@imp "tz/math"
+
+fn main() {
+  x = math.maxint +% 1
+  print("{x}")    // -9223372036854775808
+}
+```
+
+[tz/math](/en/docs/modules/math) also has `checkadd`, `checksub`, `checkmul` and `checkdiv`, which return `none` instead of panicking.
+
+## Operators
+
+| Kind | Operators |
+|---|---|
+| Arithmetic | `+ - * / %` |
+| Wrapping | `+% -% *%` |
+| Comparison | `== != < <= > >=` |
+| Logic | `&& \|\| !` |
+| Bits (int only) | `& \| ^ << >> ~` |
+| Assignment | `= += -= *= /= %=` |
+| Ranges | `...` `..<` |
+
+Precedence follows Go: `* / % *% & << >>` bind tighter than `+ - +% -% | ^`, then ranges, comparisons, `&&` and `||`. A shift by a negative count or by 64 or more panics.
+
+## Literals
+
+```taz
+a = 1_000_000      // underscores separate digits
+b = 0xff           // hexadecimal
+c = 0b1010         // binary
+d = 2.5
+e = 1.0e3          // exponent: 1000.0
+```
+
+A float literal needs a digit on both sides of the dot: `1.0`, not `1.` or `.5`. An exponent also needs the dot: `1.0e3`, not `1e3`.
+
+## Constants
+
+At the top level of a file, `let` declares a constant. `pub let` exports it to other modules. Arithmetic on number literals is folded at compile time, with overflow checks:
+
+```taz
+let limit = 10 * 1024
+pub let name = "demo"
+
+fn main() {
+  print("{name}: {limit}")
+}
+```

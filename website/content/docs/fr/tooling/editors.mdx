@@ -1,0 +1,100 @@
+---
+title: Éditeurs et serveur de langage
+description: Ce que fait taz lsp, et comment le brancher dans Zed, Neovim ou Helix.
+---
+
+`taz lsp` est un serveur [Language Server Protocol](https://microsoft.github.io/language-server-protocol/) qui communique sur l'entrée et la sortie standard. Il fait partie du binaire `taz` : rien d'autre à installer. Tout éditeur capable de lancer un serveur LSP peut s'en servir.
+
+## Ce que fait le serveur
+
+### Diagnostics
+
+À chaque modification et à chaque enregistrement, le serveur vérifie le tampon comme le ferait `taz check` et souligne les erreurs à leur place, avec leur indice (`hint: ...`). Une erreur dans un module importé apparaît sur la première ligne du fichier, avec sa position d'origine.
+
+Chaque vérification tourne dans un processus enfant : si le compilateur plante sur un code à moitié tapé, le serveur continue de fonctionner.
+
+### Complétion
+
+Le serveur propose :
+
+- les mots-clés et des modèles (`for`, `if`, `match`, `fn`...), ainsi que les fonctions intégrées ;
+- les fonctions, structs, enums et constantes du fichier, et les variables locales ;
+- après `io.`, les membres publics du module importé ;
+- après `p.`, les champs et méthodes de la struct, d'après le type que le vérificateur a déduit pour `p`, ainsi que les méthodes des listes, maps, chaînes et optionnels ;
+- après `FileType.`, les variantes de l'enum ;
+- entre les guillemets de `@imp "`, les noms des modules standard et les fichiers du projet.
+
+Quand vous tapez le nom d'un fichier du projet qui n'est pas encore importé, par exemple `greet`, la complétion le propose aussi ; en le choisissant, la ligne `@imp "./greet"` est ajoutée en haut du fichier.
+
+Pendant que vous tapez une ligne qui ne s'analyse pas encore (`p.` tout seul), le serveur garde les déclarations et les types de la dernière vérification réussie, ce qui permet à la complétion de continuer à fonctionner.
+
+### Survol, signatures et définitions
+
+- Le survol d'un nom affiche sa signature et le commentaire `//` placé au-dessus de la déclaration, ou le type d'une variable.
+- Entre les parenthèses d'un appel, l'aide à la signature montre les paramètres attendus.
+- « Aller à la définition » fonctionne aussi vers les autres fichiers du projet.
+
+## Zed
+
+Le dépôt contient une extension Zed dans `editors/zed/`. Elle apporte la coloration syntaxique (interpolation `{expr}` comprise), l'appariement des accolades, l'indentation automatique, le plan du fichier (fonctions, méthodes, structs et leurs champs, enums et leurs variantes), des objets texte, un bouton d'exécution sur `fn main()` et le serveur de langage.
+
+### Installation
+
+1. Placez `taz` dans un dossier du `PATH` que voit Zed (par exemple `~/.local/bin`).
+2. Dans Zed, ouvrez la palette de commandes et lancez `zed: install dev extension`, puis choisissez le dossier `editors/zed` du dépôt.
+3. Ouvrez un fichier `.tz`, ou un fichier dont la première ligne est `#!/usr/bin/env taz`. Le sélecteur de langage de la barre d'état doit afficher « Taz ».
+
+Zed compile la partie Rust de l'extension en WebAssembly à l'installation : il faut avoir Rust installé avec rustup. Zed télécharge lui-même la cible `wasm32-wasip1` et la chaîne wasi-sdk qui compile la grammaire.
+
+### Utiliser un autre binaire
+
+```json
+// réglages de Zed
+{ "lsp": { "taz": { "binary": { "path": "/chemin/vers/taz" } } } }
+```
+
+Si le serveur ne démarre pas, `zed: open log` affiche « taz not found in PATH » quand Zed ne trouve pas le binaire. Après avoir recompilé `taz`, la commande `editor: restart language server` relance le serveur.
+
+### Lancer le code
+
+Le bouton dans la marge, à côté de `fn main()`, exécute `taz run` sur le fichier courant. Les tâches `taz run`, `taz check` et `taz test` sont aussi disponibles via `task: spawn` ; pour les personnaliser, copiez-les dans le `.zed/tasks.json` de votre projet.
+
+## Neovim
+
+Avec Neovim 0.11 ou plus récent, quelques lignes dans `init.lua` suffisent pour les diagnostics et la complétion :
+
+```lua
+vim.filetype.add({ extension = { tz = 'taz' } })
+
+vim.lsp.config('taz', {
+  cmd = { 'taz', 'lsp' },
+  filetypes = { 'taz' },
+  root_markers = { 'main.tz', 'taz.toml', '.git' },
+})
+vim.lsp.enable('taz')
+```
+
+La coloration syntaxique demande en plus la grammaire tree-sitter du dossier `tree-sitter-taz/` du dépôt.
+
+## Helix
+
+Dans `~/.config/helix/languages.toml` :
+
+```toml
+[language-server.taz]
+command = "taz"
+args = ["lsp"]
+
+[[language]]
+name = "taz"
+scope = "source.taz"
+file-types = ["tz"]
+roots = ["main.tz", "taz.toml"]
+comment-token = "//"
+indent = { tab-width = 2, unit = "  " }
+language-servers = ["taz"]
+```
+
+## Autres éditeurs
+
+Configurez un serveur de langage dont la commande est `taz lsp`, en mode stdio, pour les fichiers `.tz`. Le serveur se synchronise sur le texte complet du tampon et ne demande aucune option d'initialisation.

@@ -1,0 +1,15 @@
+{
+  "title": "Documentation",
+  "pages": [
+    "---Prise en main---",
+    "index",
+    "installation",
+    "first-program",
+    "---Guide du langage---",
+    "...guide",
+    "---Modules standard---",
+    "...modules",
+    "---Outils---",
+    "...tooling"
+  ]
+}

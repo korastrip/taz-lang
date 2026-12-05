@@ -1,0 +1,165 @@
+---
+title: tz/os
+description: Arguments, variables d'environnement, dossier courant, codes de sortie, Ctrl-C et processus fils.
+---
+
+`tz/os` relie un programme au système qui l'exécute : ses arguments, son environnement, les autres programmes.
+
+```taz
+@imp "tz/os"
+```
+
+Pour les options, les sous-commandes et `--help`, prenez plutôt [`tz/cli`](/fr/docs/modules/cli), qui lit `os.args()` à votre place.
+
+## Processus
+
+### args
+
+```taz
+pub extern fn args() -> [str]
+```
+
+Les arguments de la ligne de commande, sans le nom du programme.
+
+```taz
+args = os.args()
+if (len(args) == 0) {
+  io.eprint("usage : compte <fichier>")
+  os.exit(2)
+}
+```
+
+### exit
+
+```taz
+pub extern fn exit(code: int) -> void
+```
+
+Vide stdout et stderr, puis termine le programme immédiatement avec `code`. Rien ne s'exécute après.
+
+```taz
+os.exit(1)
+```
+
+### name
+
+```taz
+pub extern fn name() -> str
+```
+
+Le système d'exploitation : `"linux"`, `"macos"`, `"windows"`, `"freebsd"` ou `"unix"`.
+
+```taz
+sep = if (os.name() == "windows") { ";" } else { ":" }
+```
+
+### catchinterrupt et interrupted
+
+```taz
+pub extern fn catchinterrupt() -> void
+pub extern fn interrupted() -> bool
+```
+
+Après `catchinterrupt()`, Ctrl-C ne tue plus le programme. À la place, `interrupted()` passe à vrai : une boucle peut alors s'arrêter, faire le ménage et sortir. Par convention, un programme interrompu par Ctrl-C sort avec le code 130.
+
+```taz
+os.catchinterrupt()
+for (f in fichiers) {
+  if (os.interrupted()) {
+    io.eprint("interrompu")
+    os.exit(130)
+  }
+  traiter(f)
+}
+```
+
+## Environnement
+
+### env
+
+```taz
+pub extern fn env(name: str) -> str?
+```
+
+La valeur d'une variable d'environnement, ou `none` si elle n'est pas définie.
+
+```taz
+editeur = os.env("EDITOR").or("vi")
+```
+
+### setenv et unsetenv
+
+```taz
+pub extern fn setenv(name: str, value: str) -> void!
+pub extern fn unsetenv(name: str) -> void!
+```
+
+Définissent ou suppriment une variable pour ce processus et ceux qu'il lance.
+
+```taz
+try os.setenv("LC_ALL", "C")
+try os.unsetenv("GIT_PAGER")
+```
+
+## Dossier courant
+
+### cwd et chdir
+
+```taz
+pub extern fn cwd() -> str!
+pub extern fn chdir(path: str) -> void!
+```
+
+Renvoient le dossier courant, ou le changent.
+
+```taz
+depart = try os.cwd()
+try os.chdir("build")
+```
+
+## Lancer des programmes
+
+### Output
+
+```taz
+pub struct Output {
+  code: int
+  stdout: str
+  stderr: str
+}
+```
+
+Ce que laisse un processus fils terminé. `code` est son code de sortie, ou 128 plus le numéro du signal si un signal l'a tué.
+
+### run
+
+```taz
+pub fn run(cmd: str, args: [str]) -> Output!
+```
+
+Lance `cmd`, cherché dans le `PATH`, avec `args`, et capture sa sortie. Le fils lit le périphérique nul : il n'attend jamais de saisie au clavier. Aucun shell n'intervient, donc les arguments n'ont pas besoin de guillemets.
+
+C'est une erreur seulement si le programme ne peut pas démarrer. Un code de sortie non nul n'est pas une erreur : regardez `code`.
+
+```taz
+fn git(args: [str]) -> str! {
+  o = try os.run("git", args)
+  if (o.code != 0) {
+    return err("git a échoué : {o.stderr}")
+  }
+  o.stdout
+}
+```
+
+### sh
+
+```taz
+pub fn sh(cmd: str) -> Output!
+```
+
+Passe une ligne de commande au shell : `run("sh", ["-c", cmd])`, ou `cmd.exe /c` sous Windows. Pratique pour les tubes et les redirections ; ne mettez pas de texte non fiable dans `cmd`.
+
+```taz
+r = try os.sh("ls | wc -l")
+io.print("{string.trim(r.stdout)} entrées")
+```

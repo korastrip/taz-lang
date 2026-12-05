@@ -1,0 +1,294 @@
+---
+title: tz/string
+description: Search, split, join, trim, pad, change case, walk UTF-8 text and parse numbers.
+---
+
+`tz/string` holds the everyday text functions. None of them modifies its input: strings in Taz are immutable, so every function returns a new string.
+
+```taz
+@imp "tz/string"
+```
+
+Offsets are byte offsets, like `len(s)` and `s[i]`. `chars`, `count`, `codes` and the pad functions count UTF-8 characters instead (an invalid byte counts as one character).
+
+```taz
+s = "héllo"
+io.print("{len(s)} bytes, {string.count(s)} characters")    // 6 bytes, 5 characters
+```
+
+## Searching
+
+### in
+
+```taz
+pub fn in(s: str, sub: str) -> bool
+```
+
+True if `sub` occurs in `s`.
+
+```taz
+if (string.in(line, "ERROR")) {
+  errors += 1
+}
+```
+
+### prefix and suffix
+
+```taz
+pub fn prefix(s: str, p: str) -> bool
+pub fn suffix(s: str, p: str) -> bool
+```
+
+True if `s` starts with `p`, or ends with `p`.
+
+```taz
+if (string.prefix(url, "https://") && string.suffix(url, ".json")) {
+  io.print("JSON over HTTPS")
+}
+```
+
+### cutprefix and cutsuffix
+
+```taz
+pub fn cutprefix(s: str, p: str) -> str
+pub fn cutsuffix(s: str, p: str) -> str
+```
+
+`s` without the prefix or suffix `p`. If `s` does not start or end with it, `s` comes back unchanged.
+
+```taz
+string.cutprefix("v1.2.0", "v")         // "1.2.0"
+string.cutsuffix("report.txt", ".txt")  // "report"
+```
+
+### find and findlast
+
+```taz
+pub fn find(s: str, sub: str) -> int?
+pub fn findlast(s: str, sub: str) -> int?
+```
+
+Byte offset of the first or the last occurrence of `sub`, or `none`.
+
+```taz
+match (string.find(line, "=")) {
+  none => io.eprint("not a key=value line")
+  i => io.print("key: {line.slice(0, i)}")
+}
+last = string.findlast("a/b/c", "/").or(-1)   // 3
+```
+
+## Splitting and joining
+
+### split
+
+```taz
+pub fn split(s: str, sep: str) -> [str]
+```
+
+Cuts `s` at every `sep`. Empty fields are kept: `split("a,,b", ",")` is `["a", "", "b"]`. An empty `sep` splits into characters.
+
+```taz
+fields = string.split("ada,36,london", ",")
+```
+
+### lines
+
+```taz
+pub fn lines(s: str) -> [str]
+```
+
+The lines of `s` without their `\n` or `\r\n`. A final newline does not add an empty line.
+
+```taz
+for (line in string.lines(try fs.read("todo.txt"))) {
+  io.print("- {line}")
+}
+```
+
+### words
+
+```taz
+pub fn words(s: str) -> [str]
+```
+
+Splits on runs of ASCII whitespace and drops the empty parts.
+
+```taz
+n = len(string.words("  many   spaces here "))   // 3
+```
+
+### join
+
+```taz
+pub extern fn join(parts: [str], sep: str) -> str
+```
+
+Concatenates `parts` with `sep` between them. It allocates once, so building a long string from a list stays linear.
+
+```taz
+io.print(string.join(["ada", "linus", "grace"], ", "))
+```
+
+## Transforming
+
+### trim, trimleft and trimright
+
+```taz
+pub fn trim(s: str) -> str
+pub fn trimleft(s: str) -> str
+pub fn trimright(s: str) -> str
+```
+
+Remove ASCII whitespace at both ends, at the start only, or at the end only.
+
+```taz
+name = string.trim(io.input("Name: ").or(""))
+```
+
+### replace
+
+```taz
+pub fn replace(s: str, old: str, new: str) -> str
+```
+
+Replaces every occurrence of `old` with `new`. An empty `old` leaves `s` unchanged.
+
+```taz
+string.replace("a-b-c", "-", "+")   // "a+b+c"
+```
+
+### repeat
+
+```taz
+pub fn repeat(s: str, n: int) -> str
+```
+
+`n` copies of `s` one after the other. `n <= 0` gives `""`.
+
+```taz
+io.print(string.repeat("=", 20))
+```
+
+### padleft and padright
+
+```taz
+pub fn padleft(s: str, width: int, fill: str) -> str
+pub fn padright(s: str, width: int, fill: str) -> str
+```
+
+Pad `s` with `fill` on the left or on the right until it is `width` characters long. Characters are counted, not bytes.
+
+```taz
+string.padleft("42", 6, " ")    // "    42"
+string.padright("ok", 6, ".")   // "ok...."
+```
+
+### upper and lower
+
+```taz
+pub extern fn upper(s: str) -> str
+pub extern fn lower(s: str) -> str
+```
+
+Simple case mapping for ASCII, Latin-1, Latin Extended-A, Latin Extended Additional, Greek, Cyrillic, Armenian and fullwidth letters. Mappings that change the length (`ß` to `SS`) are not applied.
+
+```taz
+string.upper("élan")    // "ÉLAN"
+string.lower("ÉCOLE")   // "école"
+```
+
+## Formatting
+
+### format
+
+```taz
+string.format(format, args...) -> str
+```
+
+Returns formatted text, like C `sprintf`. It takes the same format as [`io.printf`](/en/docs/modules/io#printf-and-eprintf): `%d`, `%x`, `%f`, `%.2f`, `%s`, `%v`, `%%`, with a width and flags such as `%5d`, `%-10s` or `%05d`. The format must be a string literal, and the compiler checks the number and the types of the arguments.
+
+```taz
+line = string.format("%-8s %5.2f", name, price)
+pct = string.format("%05.1f%%", ratio * 100.0)
+```
+
+See the [strings guide](/en/docs/guide/strings) for when to pick `format` over `"{expr}"` interpolation.
+
+## UTF-8
+
+### count
+
+```taz
+pub fn count(s: str) -> int
+```
+
+Number of UTF-8 characters (code points) in `s`.
+
+```taz
+string.count("héllo")   // 5, while len("héllo") is 6
+```
+
+### chars
+
+```taz
+pub fn chars(s: str) -> [str]
+```
+
+The characters of `s`, each as its own `str`.
+
+```taz
+for (c in string.chars("añb")) {
+  io.print(c)
+}
+```
+
+### codes
+
+```taz
+pub fn codes(s: str) -> [int]
+```
+
+The Unicode code points of `s`. An invalid byte becomes `0xFFFD`.
+
+```taz
+string.codes("é")[0]    // 233
+```
+
+### fromcode
+
+```taz
+pub extern fn fromcode(code: int) -> str
+```
+
+The UTF-8 encoding of one code point. An invalid code point gives U+FFFD.
+
+```taz
+smile = string.fromcode(0x1F600)
+```
+
+## Parsing numbers
+
+### parseint
+
+```taz
+pub fn parseint(s: str) -> int!
+```
+
+Parses a decimal integer with an optional sign. Errors: `invalid integer`, `integer out of range`.
+
+```taz
+n = string.parseint(arg).or(10)
+```
+
+### parsefloat
+
+```taz
+pub extern fn parsefloat(s: str) -> float!
+```
+
+Parses decimal or exponent notation, plus `inf` and `nan`. Errors: `invalid number`, `number out of range`.
+
+```taz
+x = try string.parsefloat("2.5e3")    // 2500.0
+```

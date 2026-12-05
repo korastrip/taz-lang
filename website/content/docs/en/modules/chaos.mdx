@@ -1,0 +1,123 @@
+---
+title: tz/chaos
+description: Random numbers, random picks and shuffles, reproducible seeds, and fault injection for tests.
+---
+
+`tz/chaos` is where randomness lives: dice rolls, random picks, shuffles, and two helpers that make a program misbehave on purpose so you can test how it copes.
+
+```taz
+@imp "tz/chaos"
+```
+
+The generator is xoshiro256\*\*, seeded from the OS entropy source the first time you use it. `seed(n)` makes a run reproducible, and the same seed gives the same sequence on every platform. It is not meant for cryptography: do not generate passwords or tokens with it.
+
+## Random values
+
+### seed
+
+```taz
+pub extern fn seed(n: int) -> void
+```
+
+Reseeds the generator (the seed is expanded with splitmix64). Call it once at the start, for example from a `--seed` flag.
+
+```taz
+chaos.seed(42)
+```
+
+### int
+
+```taz
+pub extern fn int(r: range) -> int
+```
+
+A uniform integer in the range `r`, closed (`1...6`) or half-open (`0..<n`). The result has no modulo bias. Panics on an empty range.
+
+```taz
+die = chaos.int(1...6)
+index = chaos.int(0..<len(items))
+```
+
+### float
+
+```taz
+pub extern fn float() -> float
+```
+
+A uniform float in `[0, 1)`.
+
+```taz
+if (chaos.float() < 0.25) {
+  io.print("one time in four")
+}
+```
+
+### bool
+
+```taz
+pub extern fn bool() -> bool
+```
+
+A fair coin toss.
+
+```taz
+side = if (chaos.bool()) { "heads" } else { "tails" }
+```
+
+## Lists
+
+### pick
+
+```taz
+pub fn pick[T](l: [T]) -> T
+```
+
+A random element of `l`. Panics on an empty list.
+
+```taz
+io.print(chaos.pick(["rock", "paper", "scissors"]))
+```
+
+### shuffle
+
+```taz
+pub fn shuffle[T](l: [T])
+```
+
+Shuffles `l` in place (Fisher-Yates). Lists are shared, so the caller's list changes.
+
+```taz
+deck = [1, 2, 3, 4, 5]
+chaos.shuffle(deck)
+```
+
+## Fault injection
+
+These two functions let you check that a program survives errors and slow calls. They are active under `taz run` and `taz test`. A binary from `taz build` compiles them to nothing, unless you pass `--chaos`: `fail` then always succeeds and `delay` returns at once, so they cost nothing in production.
+
+### fail
+
+```taz
+pub extern fn fail(p: float) -> void!
+```
+
+Returns the error `chaos: injected failure` with probability `p`, and succeeds otherwise.
+
+```taz
+fn fetch() -> str! {
+  try chaos.fail(0.1)    // fails 10% of the time
+  "data"
+}
+```
+
+### delay
+
+```taz
+pub extern fn delay(r: range) -> void
+```
+
+Sleeps for a random number of milliseconds taken from `r`.
+
+```taz
+chaos.delay(10...200)
+```

@@ -1,0 +1,165 @@
+---
+title: tz/os
+description: Command-line arguments, environment variables, working directory, exit codes, Ctrl-C and child processes.
+---
+
+`tz/os` is how a program talks to the system it runs on: its arguments, its environment, other programs.
+
+```taz
+@imp "tz/os"
+```
+
+For flags, subcommands and `--help`, use [`tz/cli`](/en/docs/modules/cli), which reads `os.args()` for you.
+
+## Process
+
+### args
+
+```taz
+pub extern fn args() -> [str]
+```
+
+The command-line arguments, without the program name.
+
+```taz
+args = os.args()
+if (len(args) == 0) {
+  io.eprint("usage: count <file>")
+  os.exit(2)
+}
+```
+
+### exit
+
+```taz
+pub extern fn exit(code: int) -> void
+```
+
+Flushes stdout and stderr, then ends the program at once with `code`. Nothing else runs after it.
+
+```taz
+os.exit(1)
+```
+
+### name
+
+```taz
+pub extern fn name() -> str
+```
+
+The operating system: `"linux"`, `"macos"`, `"windows"`, `"freebsd"` or `"unix"`.
+
+```taz
+sep = if (os.name() == "windows") { ";" } else { ":" }
+```
+
+### catchinterrupt and interrupted
+
+```taz
+pub extern fn catchinterrupt() -> void
+pub extern fn interrupted() -> bool
+```
+
+After `catchinterrupt()`, Ctrl-C no longer kills the program. `interrupted()` becomes true instead, so a loop can stop, clean up and exit. By convention, a program stopped by Ctrl-C exits with status 130.
+
+```taz
+os.catchinterrupt()
+for (f in files) {
+  if (os.interrupted()) {
+    io.eprint("interrupted")
+    os.exit(130)
+  }
+  process(f)
+}
+```
+
+## Environment
+
+### env
+
+```taz
+pub extern fn env(name: str) -> str?
+```
+
+The value of an environment variable, or `none` if it is not set.
+
+```taz
+editor = os.env("EDITOR").or("vi")
+```
+
+### setenv and unsetenv
+
+```taz
+pub extern fn setenv(name: str, value: str) -> void!
+pub extern fn unsetenv(name: str) -> void!
+```
+
+Set or remove a variable for this process and the processes it starts.
+
+```taz
+try os.setenv("LC_ALL", "C")
+try os.unsetenv("GIT_PAGER")
+```
+
+## Working directory
+
+### cwd and chdir
+
+```taz
+pub extern fn cwd() -> str!
+pub extern fn chdir(path: str) -> void!
+```
+
+Return the current directory, or change it.
+
+```taz
+start = try os.cwd()
+try os.chdir("build")
+```
+
+## Running programs
+
+### Output
+
+```taz
+pub struct Output {
+  code: int
+  stdout: str
+  stderr: str
+}
+```
+
+What a finished child process left behind. `code` is its exit status, or 128 plus the signal number if a signal killed it.
+
+### run
+
+```taz
+pub fn run(cmd: str, args: [str]) -> Output!
+```
+
+Runs `cmd`, searched in `PATH`, with `args`, and captures its output. The child reads from the null device, so it never waits for keyboard input. No shell is involved, so arguments need no quoting.
+
+It is an error only when the program cannot start. A non-zero exit status is not an error: check `code`.
+
+```taz
+fn git(args: [str]) -> str! {
+  o = try os.run("git", args)
+  if (o.code != 0) {
+    return err("git failed: {o.stderr}")
+  }
+  o.stdout
+}
+```
+
+### sh
+
+```taz
+pub fn sh(cmd: str) -> Output!
+```
+
+Runs a command line through the shell: `run("sh", ["-c", cmd])`, or `cmd.exe /c` on Windows. Use it for pipes and redirections, and keep untrusted text out of `cmd`.
+
+```taz
+r = try os.sh("ls | wc -l")
+io.print("{string.trim(r.stdout)} entries")
+```

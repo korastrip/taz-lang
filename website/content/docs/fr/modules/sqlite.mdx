@@ -1,0 +1,224 @@
+---
+title: tz/sqlite
+description: Bases SQLite, avec paramètres, lignes chargées en mémoire et libération automatique.
+---
+
+`tz/sqlite` enveloppe la bibliothèque C de SQLite. C'est l'exemple de référence d'une interface Taz au-dessus du C : aucun pointeur n'atteint le code Taz, les ressources sont libérées automatiquement, et les codes d'erreur de SQLite deviennent des résultats `T!` dont le message a la forme `sqlite: <message de SQLite>`.
+
+```taz
+@imp "tz/sqlite"
+```
+
+Dès que le module est importé, `taz` ajoute `-lsqlite3` à l'édition de liens. La bibliothèque et ses en-têtes doivent être installés (`apt install libsqlite3-dev` sous Debian ou Ubuntu ; macOS les fournit).
+
+```taz
+@imp "tz/io"
+@imp "tz/sqlite"
+
+fn main() -> void! {
+  db = try sqlite.open("app.db")
+  try db.exec("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, name TEXT)")
+  try db.execwith("INSERT INTO users (name) VALUES (?)", [sqlite.Value.text("ada")])
+  for (row in try db.query("SELECT id, name FROM users")) {
+    io.print("{row.int("id")} : {row.str("name")}")
+  }
+}
+```
+
+Une requête renvoie toutes ses lignes d'un coup (`[Row]`) : aucune instruction préparée ne reste ouverte en arrière-plan. La base se ferme quand sa dernière référence disparaît.
+
+## Types
+
+### Db
+
+```taz
+pub extern type Db
+```
+
+Une base ouverte. C'est un objet opaque implémenté en C, que l'on manipule uniquement par ses méthodes.
+
+```taz
+db = try sqlite.open(":memory:")
+```
+
+### Value
+
+```taz
+pub enum Value {
+  null
+  int(v: int)
+  float(v: float)
+  text(v: str)
+  blob(v: str)
+}
+```
+
+Une valeur SQLite, utilisée pour les paramètres `?` et pour les cellules d'une ligne.
+
+```taz
+args = [sqlite.Value.text("ada"), sqlite.Value.float(9.5), sqlite.Value.null]
+```
+
+### Row
+
+```taz
+pub struct Row {
+  cols: [str]
+  vals: [Value]
+}
+```
+
+Une ligne de résultat : les noms de colonnes et les valeurs, dans le même ordre. Toutes les lignes d'une requête partagent la même liste `cols`.
+
+```taz
+io.print(string.join(row.cols, ", "))
+```
+
+## Ouvrir une base et exécuter du SQL
+
+### open
+
+```taz
+pub fn open(path: str) -> Db!
+```
+
+Ouvre un fichier de base de données, en le créant s'il n'existe pas. `":memory:"` donne une base qui vit en mémoire.
+
+```taz
+db = try sqlite.open("notes.db")
+```
+
+### Db.exec
+
+```taz
+pub fn Db.exec(self, sql: str) -> void!
+```
+
+Exécute une ou plusieurs instructions SQL, sans paramètres.
+
+```taz
+try db.exec("CREATE TABLE notes (id INTEGER PRIMARY KEY, text TEXT); CREATE INDEX i ON notes(text)")
+```
+
+### Db.execwith
+
+```taz
+pub fn Db.execwith(self, sql: str, args: [Value]) -> int!
+```
+
+Exécute une instruction avec des paramètres `?` et renvoie le nombre de lignes modifiées.
+
+```taz
+n = try db.execwith("DELETE FROM notes WHERE id = ?", [sqlite.Value.int(3)])
+```
+
+### Db.query
+
+```taz
+pub fn Db.query(self, sql: str) -> [Row]!
+```
+
+Exécute une instruction et renvoie toutes ses lignes.
+
+```taz
+lignes = try db.query("SELECT text FROM notes ORDER BY id")
+```
+
+### Db.querywith
+
+```taz
+pub fn Db.querywith(self, sql: str, args: [Value]) -> [Row]!
+```
+
+Comme `query`, avec des paramètres `?`.
+
+```taz
+lignes = try db.querywith("SELECT name FROM users WHERE score > ?", [sqlite.Value.float(8.0)])
+```
+
+### Db.lastid, Db.changes
+
+```taz
+pub fn Db.lastid(self) -> int
+pub fn Db.changes(self) -> int
+```
+
+Le rowid de la dernière ligne insérée, et le nombre de lignes modifiées par la dernière instruction.
+
+```taz
+try db.execwith("INSERT INTO notes (text) VALUES (?)", [sqlite.Value.text("salut")])
+io.print("note n° {db.lastid()}")
+```
+
+## Lire les lignes
+
+Demander une colonne qui n'existe pas dans la ligne provoque une panique : `sqlite: no column named 'x'`.
+
+### Row.get
+
+```taz
+pub fn Row.get(self, col: str) -> Value
+```
+
+La valeur brute d'une colonne.
+
+```taz
+match (row.get("name")) {
+  .text(s) => io.print(s)
+  .null => io.print("(null)")
+  _ => io.print("pas du texte")
+}
+```
+
+### Row.str
+
+```taz
+pub fn Row.str(self, col: str) -> str
+```
+
+La colonne sous forme de texte. Les nombres sont formatés, NULL donne `""`.
+
+```taz
+io.print(row.str("name"))
+```
+
+### Row.int, Row.float
+
+```taz
+pub fn Row.int(self, col: str) -> int
+pub fn Row.float(self, col: str) -> float
+```
+
+La colonne sous forme de nombre. `int` tronque les flottants ; NULL et un texte non numérique donnent 0.
+
+```taz
+total += row.int("count")
+moyenne = row.float("score")
+```
+
+### Row.isnull
+
+```taz
+pub fn Row.isnull(self, col: str) -> bool
+```
+
+Vrai si la colonne vaut NULL.
+
+```taz
+if (row.isnull("email")) {
+  io.print("pas d'adresse")
+}
+```
+
+## Erreurs
+
+Chaque appel qui peut échouer renvoie un résultat : `try` fait remonter l'erreur, `match` la traite sur place.
+
+```taz
+match (db.exec("SELECT * FROM absente")) {
+  ok(_) => io.print("ok")
+  err(e) => io.print(e)   // sqlite: no such table: absente
+}
+```
+
+La page [Appeler du C](/fr/docs/guide/c-interop) explique comment s'écrit ce genre d'interface.

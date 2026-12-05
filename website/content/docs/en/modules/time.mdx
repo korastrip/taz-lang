@@ -1,0 +1,153 @@
+---
+title: tz/time
+description: Monotonic clock, sleep, Unix time, and local or UTC dates with formatting.
+---
+
+`tz/time` measures durations, waits, and reads the calendar date.
+
+```taz
+@imp "tz/time"
+```
+
+Use `ns()` or `ms()` to measure how long something takes: that clock never goes backward. Use `unix()` or `now()` when you need the time of day.
+
+## Clock
+
+### ns and ms
+
+```taz
+pub extern fn ns() -> int
+pub fn ms() -> int
+```
+
+A monotonic clock in nanoseconds or milliseconds. The starting point means nothing; only differences do.
+
+```taz
+start = time.ms()
+work()
+io.print("took {time.ms() - start} ms")
+```
+
+### sleep
+
+```taz
+pub extern fn sleep(ms: int) -> void
+```
+
+Pauses for `ms` milliseconds. Zero or a negative value returns at once.
+
+```taz
+time.sleep(500)
+```
+
+### unix and unixms
+
+```taz
+pub fn unix() -> int
+pub fn unixms() -> int
+```
+
+Wall-clock time: seconds or milliseconds since 1970-01-01 UTC.
+
+```taz
+stamp = time.unix()
+```
+
+## Dates
+
+### Date
+
+```taz
+pub struct Date {
+  year: int
+  month: int
+  day: int
+  hour: int
+  min: int
+  sec: int
+  nsec: int
+  wday: int
+  yday: int
+  offset: int
+}
+```
+
+A broken-down date and time. `month` goes from 1 to 12, `wday` from 0 (Sunday) to 6, `yday` from 1 to 366, and `offset` is the distance to UTC in seconds east (3600 for UTC+1).
+
+### now and utc
+
+```taz
+pub fn now() -> Date
+pub fn utc() -> Date
+```
+
+The current date and time, in the local time zone or in UTC.
+
+```taz
+d = time.now()
+io.print("{d.day}/{d.month}/{d.year}")
+```
+
+### fromunix
+
+```taz
+pub fn fromunix(sec: int) -> Date
+```
+
+The UTC date of a Unix time in seconds.
+
+```taz
+epoch = time.fromunix(0)
+io.print(epoch.iso())    // 1970-01-01T00:00:00+00:00
+```
+
+### Date.unix
+
+```taz
+pub fn Date.unix(self) -> int
+```
+
+Converts a date back to a Unix time in seconds, taking `offset` into account.
+
+```taz
+age = time.unix() - created.unix()
+```
+
+### Date.iso
+
+```taz
+pub fn Date.iso(self) -> str
+```
+
+ISO 8601 text with the offset, such as `2026-12-01T17:50:00+01:00`.
+
+```taz
+io.print(time.now().iso())
+```
+
+### Date.format
+
+```taz
+pub fn Date.format(self, fmt: str) -> str
+```
+
+Formats the date with `strftime`-style directives. Unknown directives are copied as they are. Day and month names are in English.
+
+| Directive | Meaning | Directive | Meaning |
+|---|---|---|---|
+| `%Y` | year, `2026` | `%y` | year, two digits |
+| `%m` | month, `01` to `12` | `%d` | day, `01` to `31` |
+| `%e` | day, space-padded | `%j` | day of the year, `001` to `366` |
+| `%H` | hour, `00` to `23` | `%I` | hour, `01` to `12` |
+| `%M` | minutes | `%S` | seconds |
+| `%L` | milliseconds | `%p` | `AM` or `PM` |
+| `%a` / `%A` | `Sat` / `Saturday` | `%b` / `%B` | `Dec` / `December` |
+| `%z` | offset, `+0100` | `%:z` | offset, `+01:00` |
+| `%F` | `%Y-%m-%d` | `%T` | `%H:%M:%S` |
+| `%%` | a literal `%` | | |
+
+```taz
+d = time.now()
+io.print(d.format("%A %e %B %Y, %H:%M"))    // Saturday  5 December 2026, 18:02
+io.print(d.format("%F %T.%L"))              // 2026-12-05 18:02:30.365
+```

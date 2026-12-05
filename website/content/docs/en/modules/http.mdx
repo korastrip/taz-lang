@@ -1,0 +1,215 @@
+---
+title: tz/http
+description: HTTP and HTTPS requests through libcurl.
+---
+
+`tz/http` sends HTTP and HTTPS requests. It follows redirects and decodes compressed bodies. Every HTTP status, 404 and 500 included, comes back as a `Response`. Only a request that could not be made at all (bad URL, DNS failure, refused connection, TLS error, timeout) is an error, with a message such as `GET <url>: Couldn't connect to server (detail)` or `Timeout was reached`.
+
+```taz
+@imp "tz/http"
+```
+
+The module uses libcurl: `taz` adds `-lcurl` to the link when you import it. macOS and most Linux systems already ship libcurl; on Debian or Ubuntu, `apt install libcurl4-openssl-dev` provides the headers.
+
+```taz
+@imp "tz/http"
+@imp "tz/io"
+
+fn main() -> void! {
+  r = try http.get("https://api.github.com/repos/korastrip/taz-lang")
+  if (r.ok()) {
+    repo = try r.json()
+    io.print(repo.get("full_name").unwrap().asstr().or("?"))
+  } else {
+    io.print("HTTP {r.status}")
+  }
+}
+```
+
+## Types
+
+### Response
+
+```taz
+pub struct Response {
+  status: int
+  headers: {str: str}
+  body: str
+}
+```
+
+The answer of the server. Header names in `headers` are lowercase; a header sent several times is joined with `, `.
+
+```taz
+io.print("{r.status}: {len(r.body)} bytes")
+```
+
+### Request
+
+```taz
+pub struct Request {
+  method: str
+  url: str
+  headers: [str]
+  body: str
+  timeoutms: int
+}
+```
+
+A request with every option, built by `new` and completed by the `Request` methods. `headers` holds `"Name: value"` lines. A `timeoutms` of 0 or less waits as long as needed.
+
+```taz
+req = http.new("GET", url)
+io.print("{req.method} {req.timeoutms}")   // GET 30000
+```
+
+## Simple requests
+
+### get, delete
+
+```taz
+pub fn get(url: str) -> Response!
+pub fn delete(url: str) -> Response!
+```
+
+A `GET` or `DELETE` request with no body.
+
+```taz
+r = try http.get("https://example.com/")
+d = try http.delete("https://example.com/notes/1")
+```
+
+### post, put
+
+```taz
+pub fn post(url: str, body: str, contenttype: str) -> Response!
+pub fn put(url: str, body: str, contenttype: str) -> Response!
+```
+
+Send `body` with the given `Content-Type`.
+
+```taz
+r = try http.post("https://example.com/notes", "buy milk", "text/plain")
+```
+
+### getjson
+
+```taz
+pub fn getjson(url: str) -> json.Json!
+```
+
+`GET` with `Accept: application/json`, then parse the body. A status outside 2xx is an error (`GET <url>: HTTP 404`).
+
+```taz
+data = try http.getjson("https://example.com/data.json")
+```
+
+### postjson
+
+```taz
+pub fn postjson(url: str, value: json.Json) -> Response!
+```
+
+`POST` a JSON value with the JSON `Content-Type` and `Accept` headers. The status is not checked: test `r.ok()`.
+
+```taz
+todo = json.object()
+todo.set("title", json.Json.str("buy milk"))
+r = try http.postjson("https://example.com/todos", todo)
+```
+
+## Building a request
+
+### new
+
+```taz
+pub fn new(method: str, url: str) -> Request
+```
+
+A request to build on. The method is upper-cased, the timeout is 30 seconds.
+
+```taz
+req = http.new("patch", url)   // method "PATCH"
+```
+
+### Request.header, Request.withbody, Request.timeout
+
+```taz
+pub fn Request.header(self, line: str) -> Request
+pub fn Request.withbody(self, body: str) -> Request
+pub fn Request.timeout(self, ms: int) -> Request
+```
+
+Each returns a new `Request` with one more header line, a body, or a timeout in milliseconds (`timeout(0)` waits as long as needed). The original request is unchanged, so the calls chain.
+
+```taz
+req = http.new("PATCH", url).header("Authorization: Bearer {token}").withbody(text).timeout(5000)
+```
+
+### Request.send
+
+```taz
+pub fn Request.send(self) -> Response!
+```
+
+Performs the request.
+
+```taz
+r = try http.new("HEAD", url).send()
+```
+
+## Reading a response
+
+### Response.ok
+
+```taz
+pub fn Response.ok(self) -> bool
+```
+
+True for a 2xx status.
+
+```taz
+if (!r.ok()) {
+  io.eprint("HTTP {r.status}")
+}
+```
+
+### Response.header
+
+```taz
+pub fn Response.header(self, name: str) -> str?
+```
+
+A header value, looked up without regard to case.
+
+```taz
+match (r.header("Content-Type")) {
+  none => io.print("no content type")
+  ct => io.print(ct)
+}
+```
+
+### Response.json
+
+```taz
+pub fn Response.json(self) -> json.Json!
+```
+
+Parses the body as JSON (see [tz/json](/en/docs/modules/json)).
+
+```taz
+user = try r.json()
+```
+
+### Response.check
+
+```taz
+pub fn Response.check(self, method: str, url: str) -> void!
+```
+
+Returns `err("<method> <url>: HTTP <status>")` unless the status is 2xx. Use it with `try` to turn HTTP errors into Taz errors.
+
+```taz
+r = try http.get(url)
+try r.check("GET", url)
+```

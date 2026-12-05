@@ -1,0 +1,108 @@
+---
+title: Memory, lists and maps
+description: Reference counting, value and shared types, and the methods of lists and maps.
+---
+
+## Reference counting
+
+Taz has no garbage collector and no manual `free`. Strings, lists and maps are reference counted: each holds a counter of the variables, fields and containers that point to it, and its memory is freed as soon as the counter drops to zero. Release happens at a known point (the end of a statement for temporaries, the end of a block for local variables), so there are no pauses and memory use stays flat in long loops.
+
+The compiler inserts every retain and release. You can see them with `taz emit` (see [C interop](/en/docs/guide/c-interop#look-at-the-c)).
+
+## Values and shared types
+
+Two families of types behave differently on assignment:
+
+| Kind | Types | Assignment and argument passing |
+|---|---|---|
+| values | `int`, `float`, `bool`, structs, enums | copy |
+| immutable shared | `str` | shares the same bytes, which never change |
+| mutable shared | `[T]`, `{K: V}` | shares the same list or map |
+
+Structs are copied:
+
+```taz
+a = Point{x: 3.0, y: 4.0}
+b = a
+b.x = 10.0     // a.x is still 3.0
+```
+
+Lists and maps are shared. A function can fill a list it receives:
+
+```taz
+fn fill(out: [str], n: int) {
+  for (i in 0..<n) {
+    out.push("item {i}")
+  }
+}
+
+fn main() {
+  l: [str] = []
+  fill(l, 3)
+  print("{len(l)}")        // 3
+  alias = l
+  alias.push("extra")
+  print("{len(l)}")        // 4: alias and l are the same list
+}
+```
+
+To get an independent copy of a list, take a full slice: `copy = l.slice(0, len(l))`.
+
+A struct field that holds a list keeps pointing to the same list when the struct is copied. That is how a struct can carry mutable state through methods, whose `self` is a copy.
+
+## Cycles leak
+
+Reference counting does not collect cycles. A list that contains itself, directly or through structs, is never freed. Command-line tools rarely build such graphs; if you need one, store indices into a list instead of nested references.
+
+## Lists
+
+`[T]` is a growable array with bounds-checked indexing.
+
+| Operation | Description |
+|---|---|
+| `l[i]`, `l[i] = v` | read or write element `i`; panics out of bounds |
+| `len(l)` | number of elements |
+| `l.push(v)` | append at the end |
+| `l.pop()` | remove and return the last element, as `T?` (`none` if empty) |
+| `l.insert(i, v)` | insert `v` at index `i` |
+| `l.remove(i)` | remove the element at `i` and return it |
+| `l.clear()` | remove every element |
+| `l.slice(a, b)` | new list with the elements from `a` to `b` (excluded) |
+| `l.contains(v)` | `true` if `v` is in the list (lists of `int`, `float`, `bool` or `str`) |
+
+```taz
+nums = [10, 20, 30]
+nums.insert(1, 15)          // [10, 15, 20, 30]
+first = nums.remove(0)      // 10, nums is [15, 20, 30]
+last = nums.pop().or(0)     // 30
+print("{nums.contains(20)}")  // true
+```
+
+## Maps
+
+`{K: V}` is a hash map. Keys are `int`, `str` or `bool`. Iteration follows insertion order, so output is deterministic.
+
+| Operation | Description |
+|---|---|
+| `m[k] = v` | insert or replace |
+| `m[k]`, `m.get(k)` | the value as `V?` (`none` if absent) |
+| `m.has(k)` | `true` if the key is present |
+| `m.remove(k)` | remove the key; returns `true` if it was there |
+| `m.keys()`, `m.values()` | lists of keys and values, in insertion order |
+| `m.clear()` | remove every entry |
+| `len(m)` | number of entries |
+
+```taz
+ages = {"ada": 36}
+ages["linus"] = 29
+if (ages.has("ada")) {
+  ages.remove("ada")
+}
+for (k, v in ages) {
+  print("{k}={v}")          // linus=29
+}
+counts: {int: str} = {}
+counts[3] = "three"
+```
+
+Since `m[k]` is an optional, read it with `.or(default)` or a `match` (see [Optionals](/en/docs/guide/optionals)).

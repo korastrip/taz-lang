@@ -1,0 +1,141 @@
+---
+title: Functions and generics
+description: Declaring functions, return values, generic functions and types, and the built-in functions.
+---
+
+## Declaring a function
+
+Functions are declared with `fn`. Parameter types are always written. The return type is inferred from the body, and the last expression of the body is the return value:
+
+```taz
+fn square(x: int) {
+  x * x
+}
+
+fn greet(name: str, times: int) {
+  for (i in 0..<times) {
+    io.print("hello {name}")
+  }
+}
+```
+
+`square` returns an `int`. `greet` ends with a loop, which has no value, so it returns nothing (`void`).
+
+`return` exits early. It takes a value, or nothing in a function without a result:
+
+```taz
+fn sign(n: int) -> str {
+  if (n < 0) {
+    return "negative"
+  }
+  if (n == 0) {
+    return "zero"
+  }
+  "positive"
+}
+```
+
+## Return type annotations
+
+`-> T` after the parameters states the return type. It is optional, but it documents the function and the compiler checks every return against it. A recursive function needs one, because its type cannot be inferred from a call to itself:
+
+```taz
+fn fact(n: int) -> int {
+  if (n <= 1) {
+    return 1
+  }
+  n * fact(n - 1)
+}
+```
+
+Without `-> int`, the compiler stops with `cannot infer the return type of recursive function 'fact'`.
+
+Common return types are `int`, `str`, `void`, an optional `T?` ([Optionals](/en/docs/guide/optionals)) or a result `T!` ([Errors](/en/docs/guide/errors)). For `fn main()`, see [Errors](/en/docs/guide/errors#main-and-exit-codes).
+
+## Parameters are immutable
+
+A parameter cannot be reassigned, and neither can the fields of a struct parameter. Copy it into a local variable if you need to change it. Lists and maps passed as arguments are shared, so a function can fill a list it receives (see [Memory](/en/docs/guide/memory)).
+
+Functions are not values: you cannot store one in a variable or pass it to another function. There are no default parameter values and no overloading.
+
+## Generic functions
+
+Type parameters go in square brackets after the name. They are inferred at the call site:
+
+```taz
+fn largest[T](l: [T]) -> T {
+  best = l[0]
+  for (x in l) {
+    if (x > best) {
+      best = x
+    }
+  }
+  best
+}
+
+fn main() {
+  print("{largest([3, 9, 4])} {largest(["b", "c", "a"])}")   // 9 c
+}
+```
+
+Each generic function is compiled once per type it is used with (monomorphization): `largest` becomes one C function for `[int]` and one for `[str]`. There is no runtime dispatch and no boxing.
+
+## Generic structs and enums
+
+Structs and enums take type parameters the same way. Write the type as `Box[int]` when you need to annotate it:
+
+```taz
+struct Pair[A, B] {
+  first: A
+  second: B
+}
+
+fn swap[A, B](a: A, b: B) -> Pair[B, A] {
+  Pair{first: b, second: a}
+}
+
+fn main() {
+  p = swap(1, "one")
+  print("{p.first} {p.second}")    // one 1
+  c: Pair[bool, int] = Pair{first: false, second: 0}
+}
+```
+
+Methods of a generic struct use the type parameter directly:
+
+```taz
+struct Box[T] {
+  v: T
+}
+
+fn Box.get(self) -> T {
+  self.v
+}
+```
+
+## Built-in functions
+
+These names are available without any import:
+
+| Function | Description |
+|---|---|
+| `len(x)` | length of a `str` (in bytes), a list or a map |
+| `str(x)` | converts an `int`, `float`, `bool` or an enum without fields to `str` |
+| `int(x)` | converts a `float` (truncated, panics if out of range or NaN) or an `int` |
+| `float(x)` | converts an `int` or a `float` to `float` |
+| `print(x)` | writes an `int`, `float`, `bool`, `str` or enum without fields, and a newline, on stdout |
+| `assert(cond)`, `assert(cond, msg)` | panics with `assertion failed: msg` when `cond` is false |
+| `panic(msg)` | stops the program: `file:line: panic: msg`, exit code 101 |
+| `ok(v)`, `ok()` | a successful result (`ok()` for `void!`) |
+| `err(msg)` | a failed result with the message `msg` |
+
+```taz
+fn main() {
+  assert(len("abc") == 3)
+  assert(1 + 1 == 2, "math is broken")
+  print(str(3.0))       // 3.0
+  print(int(-2.7))      // -2
+}
+```
+
+`print` is handy for quick scripts. In tools, `io.print` from [tz/io](/en/docs/modules/io) does the same with a `str`, and the module also has `eprint`, `write` and colored variants.

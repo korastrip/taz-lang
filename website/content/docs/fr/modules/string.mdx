@@ -1,0 +1,294 @@
+---
+title: tz/string
+description: Chercher, découper, assembler, nettoyer, compléter, changer la casse, parcourir l'UTF-8 et lire des nombres.
+---
+
+`tz/string` contient les fonctions de texte de tous les jours. Aucune ne modifie son entrée : les chaînes de Taz sont immuables, chaque fonction renvoie une nouvelle chaîne.
+
+```taz
+@imp "tz/string"
+```
+
+Les positions sont des positions en octets, comme pour `len(s)` et `s[i]`. `chars`, `count`, `codes` et les fonctions de remplissage comptent au contraire des caractères UTF-8 (un octet invalide compte pour un caractère).
+
+```taz
+s = "héllo"
+io.print("{len(s)} octets, {string.count(s)} caractères")    // 6 octets, 5 caractères
+```
+
+## Chercher
+
+### in
+
+```taz
+pub fn in(s: str, sub: str) -> bool
+```
+
+Vrai si `sub` apparaît dans `s`.
+
+```taz
+if (string.in(ligne, "ERROR")) {
+  erreurs += 1
+}
+```
+
+### prefix et suffix
+
+```taz
+pub fn prefix(s: str, p: str) -> bool
+pub fn suffix(s: str, p: str) -> bool
+```
+
+Vrai si `s` commence par `p`, ou se termine par `p`.
+
+```taz
+if (string.prefix(url, "https://") && string.suffix(url, ".json")) {
+  io.print("du JSON en HTTPS")
+}
+```
+
+### cutprefix et cutsuffix
+
+```taz
+pub fn cutprefix(s: str, p: str) -> str
+pub fn cutsuffix(s: str, p: str) -> str
+```
+
+`s` sans le préfixe ou le suffixe `p`. Si `s` ne commence pas ou ne finit pas par `p`, il est renvoyé tel quel.
+
+```taz
+string.cutprefix("v1.2.0", "v")          // "1.2.0"
+string.cutsuffix("rapport.txt", ".txt")  // "rapport"
+```
+
+### find et findlast
+
+```taz
+pub fn find(s: str, sub: str) -> int?
+pub fn findlast(s: str, sub: str) -> int?
+```
+
+Position en octets de la première ou de la dernière occurrence de `sub`, ou `none`.
+
+```taz
+match (string.find(ligne, "=")) {
+  none => io.eprint("pas une ligne clé=valeur")
+  i => io.print("clé : {ligne.slice(0, i)}")
+}
+dernier = string.findlast("a/b/c", "/").or(-1)   // 3
+```
+
+## Découper et assembler
+
+### split
+
+```taz
+pub fn split(s: str, sep: str) -> [str]
+```
+
+Coupe `s` à chaque `sep`. Les champs vides sont conservés : `split("a,,b", ",")` donne `["a", "", "b"]`. Avec un `sep` vide, la chaîne est découpée en caractères.
+
+```taz
+champs = string.split("ada,36,londres", ",")
+```
+
+### lines
+
+```taz
+pub fn lines(s: str) -> [str]
+```
+
+Les lignes de `s`, sans leur `\n` ou `\r\n`. Un retour à la ligne final n'ajoute pas de ligne vide.
+
+```taz
+for (ligne in string.lines(try fs.read("todo.txt"))) {
+  io.print("- {ligne}")
+}
+```
+
+### words
+
+```taz
+pub fn words(s: str) -> [str]
+```
+
+Coupe sur les suites d'espaces ASCII et ignore les morceaux vides.
+
+```taz
+n = len(string.words("  beaucoup   d'espaces ici "))   // 3
+```
+
+### join
+
+```taz
+pub extern fn join(parts: [str], sep: str) -> str
+```
+
+Concatène `parts` en plaçant `sep` entre chaque morceau. Une seule allocation : construire une longue chaîne à partir d'une liste reste linéaire.
+
+```taz
+io.print(string.join(["ada", "linus", "grace"], ", "))
+```
+
+## Transformer
+
+### trim, trimleft et trimright
+
+```taz
+pub fn trim(s: str) -> str
+pub fn trimleft(s: str) -> str
+pub fn trimright(s: str) -> str
+```
+
+Retirent les espaces ASCII aux deux bouts, au début seulement ou à la fin seulement.
+
+```taz
+nom = string.trim(io.input("Nom : ").or(""))
+```
+
+### replace
+
+```taz
+pub fn replace(s: str, old: str, new: str) -> str
+```
+
+Remplace chaque occurrence de `old` par `new`. Si `old` est vide, `s` ne change pas.
+
+```taz
+string.replace("a-b-c", "-", "+")   // "a+b+c"
+```
+
+### repeat
+
+```taz
+pub fn repeat(s: str, n: int) -> str
+```
+
+`n` copies de `s` à la suite. Pour `n <= 0`, le résultat est `""`.
+
+```taz
+io.print(string.repeat("=", 20))
+```
+
+### padleft et padright
+
+```taz
+pub fn padleft(s: str, width: int, fill: str) -> str
+pub fn padright(s: str, width: int, fill: str) -> str
+```
+
+Complètent `s` avec `fill`, à gauche ou à droite, jusqu'à `width` caractères. On compte des caractères, pas des octets.
+
+```taz
+string.padleft("42", 6, " ")    // "    42"
+string.padright("ok", 6, ".")   // "ok...."
+```
+
+### upper et lower
+
+```taz
+pub extern fn upper(s: str) -> str
+pub extern fn lower(s: str) -> str
+```
+
+Changement de casse simple pour l'ASCII, le Latin-1, le Latin étendu A, le Latin étendu additionnel, le grec, le cyrillique, l'arménien et les formes pleine chasse. Les correspondances qui changent la longueur (`ß` vers `SS`) ne sont pas appliquées.
+
+```taz
+string.upper("élan")    // "ÉLAN"
+string.lower("ÉCOLE")   // "école"
+```
+
+## Formater
+
+### format
+
+```taz
+string.format(format, args...) -> str
+```
+
+Renvoie du texte formaté, comme `sprintf` en C. Le format est le même que pour [`io.printf`](/fr/docs/modules/io#printf-et-eprintf) : `%d`, `%x`, `%f`, `%.2f`, `%s`, `%v`, `%%`, avec largeur et options comme `%5d`, `%-10s` ou `%05d`. Le format doit être une chaîne littérale ; le compilateur vérifie le nombre et le type des arguments.
+
+```taz
+ligne = string.format("%-8s %5.2f", nom, prix)
+pct = string.format("%05.1f%%", ratio * 100.0)
+```
+
+Le [guide sur les chaînes](/fr/docs/guide/strings) explique quand préférer `format` à l'interpolation `"{expr}"`.
+
+## UTF-8
+
+### count
+
+```taz
+pub fn count(s: str) -> int
+```
+
+Nombre de caractères UTF-8 (points de code) dans `s`.
+
+```taz
+string.count("héllo")   // 5, alors que len("héllo") vaut 6
+```
+
+### chars
+
+```taz
+pub fn chars(s: str) -> [str]
+```
+
+Les caractères de `s`, chacun dans sa propre `str`.
+
+```taz
+for (c in string.chars("añb")) {
+  io.print(c)
+}
+```
+
+### codes
+
+```taz
+pub fn codes(s: str) -> [int]
+```
+
+Les points de code Unicode de `s`. Un octet invalide devient `0xFFFD`.
+
+```taz
+string.codes("é")[0]    // 233
+```
+
+### fromcode
+
+```taz
+pub extern fn fromcode(code: int) -> str
+```
+
+L'encodage UTF-8 d'un point de code. Un point de code invalide donne U+FFFD.
+
+```taz
+sourire = string.fromcode(0x1F600)
+```
+
+## Lire des nombres
+
+### parseint
+
+```taz
+pub fn parseint(s: str) -> int!
+```
+
+Lit un entier décimal, avec un signe facultatif. Erreurs : `invalid integer`, `integer out of range`.
+
+```taz
+n = string.parseint(arg).or(10)
+```
+
+### parsefloat
+
+```taz
+pub extern fn parsefloat(s: str) -> float!
+```
+
+Lit un nombre en notation décimale ou exponentielle, ainsi que `inf` et `nan`. Erreurs : `invalid number`, `number out of range`.
+
+```taz
+x = try string.parsefloat("2.5e3")    // 2500.0
+```

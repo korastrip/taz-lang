@@ -1,0 +1,177 @@
+---
+title: Appeler du C
+description: Déclarer des fonctions C avec @impc, lier des bibliothèques avec taz.toml, générer les déclarations avec taz bind et lire le C produit.
+---
+
+Taz compile vers du C : appeler une bibliothèque C ne coûte rien. Le code généré appelle directement la fonction déclarée, sans enveloppe ni couche de conversion.
+
+## Déclarer des fonctions avec @impc
+
+Un bloc `@impc` nomme un en-tête et déclare ce que vous en utilisez :
+
+```taz
+@imp "tz/io"
+@impc "zlib.h" {
+  fn zlibVersion() -> str
+  fn crc32(crc: c_ulong, buf: str, len: c_uint) -> c_ulong
+}
+
+fn main() {
+  io.print(zlibVersion())
+  data = "hello"
+  io.print("crc32 {crc32(0, data, len(data))}")
+}
+```
+
+Dans le C généré, le bloc devient un `#include "zlib.h"`. Il accepte trois sortes de déclarations :
+
+| Déclaration | Sens |
+|---|---|
+| `fn nom(p: T, ...) -> R` | une fonction C (sans corps) |
+| `type nom` | un type C opaque, manipulé via `ptr[nom]` |
+| `let NOM: c_int` | une constante ou une macro à valeur numérique |
+
+```taz
+@impc "limits.h" {
+  let INT_MAX: c_int
+}
+```
+
+Ces déclarations deviennent des membres publics du module qui les contient. Rangez-les dans un fichier à part, et les autres fichiers du projet y accèdent après un `@imp "./zlib"`.
+
+## Les types à la frontière
+
+Les types entiers du C s'écrivent avec le préfixe `c_` et n'apparaissent que dans les déclarations `@impc`. Dans le code Taz, les valeurs sont de simples `int` et `float` :
+
+| Taz | C |
+|---|---|
+| `c_char`, `c_schar`, `c_uchar` | `char`, `signed char`, `unsigned char` |
+| `c_short`, `c_ushort`, `c_int`, `c_uint` | `short`, `unsigned short`, `int`, `unsigned int` |
+| `c_long`, `c_ulong`, `c_longlong`, `c_ulonglong` | `long`, `unsigned long`, `long long`, `unsigned long long` |
+| `c_size` | `size_t` |
+| `c_int8` ... `c_int64`, `c_uint8` ... `c_uint64` | `int8_t` ... `uint64_t` |
+| `c_float`, `c_double` | `float`, `double` |
+| `int`, `float`, `bool` | `int64_t`, `double`, `bool` |
+| `str` | `const char *` (argument), chaîne copiée (résultat) |
+| `ptr[T]` | `T *` |
+
+Quand un `int` part vers un type C plus étroit, Taz vérifie qu'il tient dans l'intervalle et panique plutôt que de tronquer :
+
+```text
+script.tz:19: panic: integer out of range for C type
+```
+
+Un résultat non signé de 64 bits qui ne tient pas dans un `int` provoque la même panique.
+
+Un argument `str` arrive côté C sous la forme de son `const char *` terminé par un octet nul, sans copie. Un résultat `str` est copié dans une chaîne Taz : le tampon reste à la charge du code C.
+
+## Pointeurs bruts et unsafe
+
+`ptr[T]` est un pointeur C brut. Tout appel qui en prend ou en renvoie un doit se trouver dans un bloc `unsafe { }` :
+
+```taz
+@impc "stdlib.h" {
+  fn malloc(n: c_size) -> ptr[void]
+  fn free(p: ptr[void])
+}
+
+fn main() {
+  unsafe {
+    p = malloc(16)
+    free(p)
+  }
+}
+```
+
+Hors d'un tel bloc, le compilateur refuse l'appel : `calling 'malloc' uses raw pointers and needs an unsafe block`. En pratique, on cantonne le code `unsafe` à un module qui expose des fonctions sûres.
+
+## Lier des bibliothèques avec taz.toml
+
+Les bibliothèques à lier et les chemins supplémentaires se déclarent dans un `taz.toml` placé à côté du fichier principal. `taz run` et `taz build` les transmettent au compilateur C :
+
+```toml
+links = ["z"]                      # -lz
+includes = ["third_party/include"] # -I
+libdirs = ["third_party/lib"]      # -L
+cflags = ["-DZ_SOLO"]
+
+[windows]
+links = ["zlib"]   # remplace la valeur ci-dessus sous Windows
+```
+
+| Clé | Contenu |
+|---|---|
+| `links` | bibliothèques à lier |
+| `includes` | dossiers d'en-têtes |
+| `libdirs` | dossiers de bibliothèques |
+| `cflags` | options supplémentaires pour le compilateur C |
+
+Toutes les valeurs sont des listes de chaînes. Une clé placée dans une section `[macos]`, `[linux]`, `[windows]` ou `[unix]` remplace la valeur générale sur cette plateforme. Si l'édition de liens échoue alors que le programme utilise `@impc`, le message d'erreur renvoie vers `taz.toml`.
+
+## Générer les déclarations avec taz bind
+
+Pour un gros en-tête, écrire les déclarations à la main devient vite fastidieux. `taz bind` lit l'en-tête et écrit le bloc `@impc` à votre place :
+
+```sh
+taz bind zlib.h -o z.tz
+```
+
+Il traduit les prototypes de fonctions, les typedefs de structures opaques, les constantes d'enum, les typedefs scalaires et les `#define` numériques. `const char *` devient `str`, les autres pointeurs `ptr[T]`, `double` devient `float` et `int64_t` devient `int`. C'est un lecteur de déclarations, pas un préprocesseur ; il signale sur la sortie d'erreur chaque élément qu'il laisse de côté :
+
+```text
+taz bind: skipped SAMPLE_NAME at sample.h:10: #define value is not a number literal
+taz bind: skipped SAMPLE_MAX at sample.h:11: function-like macro
+taz bind: note: sample_point at sample.h:18: struct fields are not bound; it is an opaque type
+taz bind: skipped sample_cb at sample.h:21: function pointer type
+taz bind: skipped sample_printf at sample.h:31: variadic function
+taz bind: skipped sample_debug at sample.h:33: global variable
+taz bind: 15 declarations bound, 6 skipped
+```
+
+Les fonctions variadiques, les pointeurs de fonction, les variables globales, les champs de structures et les macros non numériques ne sont pas traduits. Relisez le fichier produit avant de vous en servir.
+
+## Envelopper une bibliothèque : tz/sqlite
+
+[tz/sqlite](/fr/docs/modules/sqlite) est une enveloppe complète écrite de cette façon, et un bon modèle pour les vôtres. Aucun pointeur n'atteint l'utilisateur : `Db` est un type opaque, la base se ferme quand sa dernière référence disparaît, et les codes d'erreur de SQLite deviennent des résultats `T!` :
+
+```taz
+@imp "tz/io"
+@imp "tz/sqlite"
+
+fn main() -> void! {
+  db = try sqlite.open(":memory:")
+  try db.exec("CREATE TABLE users (name TEXT)")
+  try db.exec("INSERT INTO users VALUES ('ada')")
+  for (row in try db.query("SELECT name FROM users")) {
+    io.print(row.str("name"))
+  }
+}
+```
+
+## Lire le C produit
+
+`taz emit` écrit le C généré et les fichiers du runtime dont il a besoin. Vous pouvez le lire, ou le compiler vous-même :
+
+```sh
+taz emit tour.tz -o out/
+cc -std=c99 out/*.c -lm -o tour
+```
+
+`out/` contient un `<module>.tz.c` et un `<module>.tz.h` par module Taz, plus le runtime. Chaque fonction commence par un commentaire `/* fichier.tz:ligne */`, les temporaires s'appellent `_t1`, `_t2`, et seul le code atteignable depuis `main` est émis. Une fonction comme
+
+```taz
+fn carre(x: int) {
+  x * x
+}
+```
+
+devient
+
+```c
+/* reference.tz:3 */
+static int64_t carre(int64_t x) {
+    return tz_mul_i64(x, x, "reference.tz", 4);
+}
+```
+
+où `tz_mul_i64` est la multiplication avec contrôle de débordement. La même entrée produit toujours les mêmes octets, et le résultat compile sans avertissement avec `-Wall -Wextra -Wpedantic -Wconversion`.

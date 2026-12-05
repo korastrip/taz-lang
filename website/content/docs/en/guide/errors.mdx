@@ -1,0 +1,118 @@
+---
+title: Errors
+description: Results with T!, propagating errors with try, handling them with match, and how they differ from panics.
+---
+
+Taz has two kinds of failure. An **error** is an expected outcome, like a missing file or a malformed number: the function returns it and the caller decides what to do. A **panic** is a bug, like an overflow or an index out of bounds: the program stops at once.
+
+## Results: T!
+
+A function that can fail returns `T!`: either a value of type `T`, or an error carrying a `str` message. Return a plain value for success and `err("message")` for failure:
+
+```taz
+@imp "tz/string"
+
+fn parse_port(s: str) -> int! {
+  n = try string.parseint(s)
+  if (n < 1 || n > 65535) {
+    return err("port out of range: {n}")
+  }
+  n
+}
+```
+
+A function that fails or succeeds without a value returns `void!`. It ends with `ok()`:
+
+```taz
+fn check(n: int) -> void! {
+  if (n < 0) {
+    return err("negative")
+  }
+  ok()
+}
+```
+
+Every fallible function of the standard library returns `T!`: `fs.read(path) -> str!`, `os.run(cmd, args) -> Output!`, `json.parse(s) -> Json!`... Error messages follow the pattern `"<op> <subject>: <reason>"`, for example `read config.toml: no such file or directory`.
+
+## Propagating with try
+
+`try expr` unwraps a result. On success it gives the value; on error it returns the error from the current function at once:
+
+```taz
+fn load_port(path: str) -> int! {
+  text = try fs.read(path)
+  try parse_port(string.trim(text))
+}
+```
+
+`try` is only allowed in a function that returns a result. In a function annotated with another type, the compiler says `try can only be used in a function that returns a result`.
+
+A function **without** a return annotation that uses `try` becomes a function that returns a result. This keeps short scripts short:
+
+```taz
+fn show(s: str) {
+  p = try parse_port(s)     // show now returns void!
+  io.print("port {p}")
+}
+```
+
+## main and exit codes
+
+`fn main()` may return nothing, an `int` or `void!`. With `void!`, an error returned by `main` is printed on stderr as `error: <message>` and the program exits with status 1:
+
+```taz
+fn main() -> void! {
+  p = try parse_port("nope")
+  io.print("port {p}")
+}
+```
+
+```text
+error: invalid integer
+```
+
+Since an unannotated `main` that uses `try` returns `void!`, writing `fn main()` gives the same behavior.
+
+`main() -> int` returns its own exit code (truncated to 0..255).
+
+| Code | When |
+|---|---|
+| 0 | `main` returned normally (or returned 0) |
+| 1 | `main` returned an error |
+| 2 | usage error reported by [tz/cli](/en/docs/modules/cli) |
+| 101 | panic |
+
+## Handling an error in place
+
+`match` with `ok(v)` and `err(e)` handles both cases:
+
+```taz
+match (parse_port("99999")) {
+  ok(p) => io.print("port {p}")
+  err(e) => io.eprint("bad port: {e}")
+}
+```
+
+For the common cases there are methods on results:
+
+| Method | Gives |
+|---|---|
+| `r.or(default)` | the value, or `default` on error |
+| `r.unwrap()` | the value; panics with `unwrap of error: <message>` on error |
+| `r.is_ok()`, `r.is_err()` | a `bool` |
+
+```taz
+port = parse_port(text).or(8080)
+```
+
+`unwrap()` turns an error into a panic. Use it only where an error would be a bug in your program.
+
+## Panics
+
+A panic stops the program immediately, flushes stdout, prints the location on stderr and exits with code 101:
+
+```text
+script.tz:12: panic: integer overflow
+```
+
+The runtime panics on integer overflow, division by zero, an index out of bounds, `int(x)` on a float out of range or NaN, a shift by more than 63 bits, `unwrap()` of `none` or of an error, and a failed `assert`. You can panic yourself with `panic("message")`. A panic cannot be caught.

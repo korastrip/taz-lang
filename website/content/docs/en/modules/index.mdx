@@ -1,0 +1,37 @@
+---
+title: Standard modules
+description: The thirteen modules that ship with taz and what each one contains.
+---
+
+The standard library is embedded in the `taz` binary. Import a module with `@imp "tz/<name>"` and use its members with the `<name>.` prefix:
+
+```taz
+@imp "tz/io"
+@imp "tz/string"
+
+fn main() {
+  io.print(string.upper("hello"))
+}
+```
+
+Every operation that can fail returns `T!`, with a `str` error message, so it works with `try` and with `match (r) { ok(v) => ... err(e) => ... }`. No function modifies the strings you pass to it.
+
+The Taz side of each module is `lib/tz/<name>.tz` in the repository. The C side, where the module has to talk to the operating system, is `runtime/tz_<name>.c`.
+
+| Module | Contents |
+|---|---|
+| [tz/io](/en/docs/modules/io) | stdout and stderr, `printf`, reading input |
+| [tz/fs](/en/docs/modules/fs) | reading and writing files, listing directories, path helpers |
+| [tz/string](/en/docs/modules/string) | search, split, replace, case, UTF-8, `format`, number parsing |
+| [tz/math](/en/docs/modules/math) | constants, `<math.h>` functions, generic `min`/`max`/`clamp`, checked arithmetic |
+| [tz/os](/en/docs/modules/os) | arguments, environment variables, exit codes, Ctrl-C, running processes |
+| [tz/time](/en/docs/modules/time) | monotonic clock, sleep, date and time, formatting |
+| [tz/json](/en/docs/modules/json) | parsing, building and writing JSON |
+| [tz/http](/en/docs/modules/http) | HTTP and HTTPS requests through libcurl |
+| [tz/sqlite](/en/docs/modules/sqlite) | SQLite databases, parameterized queries |
+| [tz/chaos](/en/docs/modules/chaos) | random numbers, pick, shuffle, fault injection for tests |
+| [tz/color](/en/docs/modules/color) | colors and text styles in the terminal |
+| [tz/term](/en/docs/modules/term) | questions, menus, tables, progress bars, key-by-key input |
+| [tz/cli](/en/docs/modules/cli) | flags, arguments, subcommands, generated help, shell completion |
+
+`tz/http` links the program with libcurl and `tz/sqlite` with SQLite; taz adds the link flag itself when you import the module. The other modules need only the C library.

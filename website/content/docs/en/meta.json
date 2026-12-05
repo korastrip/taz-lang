@@ -1,0 +1,15 @@
+{
+  "title": "Docs",
+  "pages": [
+    "---Getting started---",
+    "index",
+    "installation",
+    "first-program",
+    "---Language guide---",
+    "...guide",
+    "---Standard modules---",
+    "...modules",
+    "---Tooling---",
+    "...tooling"
+  ]
+}

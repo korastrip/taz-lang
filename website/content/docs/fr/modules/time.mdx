@@ -1,0 +1,153 @@
+---
+title: tz/time
+description: Horloge monotone, pause, temps Unix, dates locales ou UTC et leur mise en forme.
+---
+
+`tz/time` mesure des durées, fait des pauses et lit la date du calendrier.
+
+```taz
+@imp "tz/time"
+```
+
+Pour mesurer combien de temps prend une opération, utilisez `ns()` ou `ms()` : cette horloge ne recule jamais. Pour connaître l'heure qu'il est, prenez `unix()` ou `now()`.
+
+## Horloge
+
+### ns et ms
+
+```taz
+pub extern fn ns() -> int
+pub fn ms() -> int
+```
+
+Horloge monotone en nanosecondes ou en millisecondes. Son origine n'a pas de sens ; seules les différences comptent.
+
+```taz
+debut = time.ms()
+travail()
+io.print("durée : {time.ms() - debut} ms")
+```
+
+### sleep
+
+```taz
+pub extern fn sleep(ms: int) -> void
+```
+
+Met le programme en pause pendant `ms` millisecondes. Avec zéro ou une valeur négative, la fonction rend la main tout de suite.
+
+```taz
+time.sleep(500)
+```
+
+### unix et unixms
+
+```taz
+pub fn unix() -> int
+pub fn unixms() -> int
+```
+
+L'heure murale : secondes ou millisecondes écoulées depuis le 1er janvier 1970 UTC.
+
+```taz
+horodatage = time.unix()
+```
+
+## Dates
+
+### Date
+
+```taz
+pub struct Date {
+  year: int
+  month: int
+  day: int
+  hour: int
+  min: int
+  sec: int
+  nsec: int
+  wday: int
+  yday: int
+  offset: int
+}
+```
+
+Une date et une heure décomposées. `month` va de 1 à 12, `wday` de 0 (dimanche) à 6, `yday` de 1 à 366, et `offset` est l'écart avec UTC en secondes vers l'est (3600 pour UTC+1).
+
+### now et utc
+
+```taz
+pub fn now() -> Date
+pub fn utc() -> Date
+```
+
+La date et l'heure actuelles, dans le fuseau local ou en UTC.
+
+```taz
+d = time.now()
+io.print("{d.day}/{d.month}/{d.year}")
+```
+
+### fromunix
+
+```taz
+pub fn fromunix(sec: int) -> Date
+```
+
+La date UTC qui correspond à un temps Unix en secondes.
+
+```taz
+epoque = time.fromunix(0)
+io.print(epoque.iso())    // 1970-01-01T00:00:00+00:00
+```
+
+### Date.unix
+
+```taz
+pub fn Date.unix(self) -> int
+```
+
+Reconvertit une date en temps Unix (secondes), en tenant compte de `offset`.
+
+```taz
+age = time.unix() - creation.unix()
+```
+
+### Date.iso
+
+```taz
+pub fn Date.iso(self) -> str
+```
+
+Texte ISO 8601 avec le décalage horaire, par exemple `2026-12-01T17:50:00+01:00`.
+
+```taz
+io.print(time.now().iso())
+```
+
+### Date.format
+
+```taz
+pub fn Date.format(self, fmt: str) -> str
+```
+
+Met la date en forme avec des directives à la `strftime`. Les directives inconnues sont recopiées telles quelles. Les noms de jours et de mois sont en anglais.
+
+| Directive | Sens | Directive | Sens |
+|---|---|---|---|
+| `%Y` | année, `2026` | `%y` | année sur deux chiffres |
+| `%m` | mois, `01` à `12` | `%d` | jour, `01` à `31` |
+| `%e` | jour, complété par une espace | `%j` | jour de l'année, `001` à `366` |
+| `%H` | heure, `00` à `23` | `%I` | heure, `01` à `12` |
+| `%M` | minutes | `%S` | secondes |
+| `%L` | millisecondes | `%p` | `AM` ou `PM` |
+| `%a` / `%A` | `Sat` / `Saturday` | `%b` / `%B` | `Dec` / `December` |
+| `%z` | décalage, `+0100` | `%:z` | décalage, `+01:00` |
+| `%F` | `%Y-%m-%d` | `%T` | `%H:%M:%S` |
+| `%%` | un `%` littéral | | |
+
+```taz
+d = time.now()
+io.print(d.format("%d/%m/%Y à %H:%M"))    // 05/12/2026 à 18:02
+io.print(d.format("%F %T.%L"))            // 2026-12-05 18:02:30.365
+```

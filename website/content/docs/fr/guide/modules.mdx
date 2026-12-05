@@ -1,0 +1,149 @@
+---
+title: Projets et modules
+description: Importer les modules standard, répartir un programme sur plusieurs fichiers, et ce que pub exporte.
+---
+
+## Importer un module
+
+`@imp` importe un module, dont les membres s'utilisent ensuite avec le nom du module en préfixe :
+
+```taz
+@imp "tz/io"
+@imp "tz/string"
+
+fn main() {
+  io.print(string.join(["a", "b"], ", "))
+}
+```
+
+`@imp "tz/<nom>"` importe un module standard. `@imp "./util"` importe le fichier `util.tz` situé à côté du fichier courant. Le nom du module est le dernier élément du chemin : `@imp "./cmd/add"` donne le module `add`, qu'on appelle avec `add.run(...)`.
+
+Les imports se placent en tête de fichier, un par ligne. Deux modules qui s'importent mutuellement provoquent une erreur de compilation :
+
+```text
+b.tz:1:1: error: circular import: a.tz -> b.tz -> a.tz
+    @imp "./a"
+    ^~~~~~~~~~
+hint: break the cycle by moving shared code into a third module
+```
+
+## pub : ce qu'un module exporte
+
+Seules les déclarations marquées `pub` sont visibles depuis les autres fichiers. Tout le reste reste privé, et les fonctions privées deviennent `static` dans le C généré.
+
+```taz
+// util.tz
+pub fn double(x: int) -> int {
+  aide(x) * 2
+}
+
+fn aide(x: int) -> int {
+  x
+}
+```
+
+Appeler `util.aide(1)` depuis un autre fichier échoue avec `function 'aide' of module 'util' is not public`.
+
+`pub` s'applique aux fonctions, aux méthodes, aux structures, aux énumérations, aux constantes (`pub let`) et aux déclarations C. Un type public se nomme avec son module : `json.Json`, `os.Output`. Ses variantes et ses champs suivent le type :
+
+```taz
+@imp "./geo"
+
+fn main() {
+  p = geo.Point{x: 5, y: 5}
+  q = p.moved(geo.Dir.north)
+  print("{q.y}")
+}
+```
+
+## Les projets sur plusieurs fichiers
+
+Un projet est un dossier qui contient un `main.tz`. Dans ce dossier, `taz run`, `taz build` et `taz check` s'utilisent sans nom de fichier : ils prennent `./main.tz`. `taz run a b` transmet `a` et `b` au programme, et `taz build` donne au binaire le nom du dossier, sauf si vous précisez `-o app`.
+
+`taz new <nom>` crée un projet : `main.tz`, un second fichier `greet.tz` que `main.tz` importe avec `@imp "./greet"`, un `taz.toml` vide (pour les bibliothèques C, voir [Appeler du C](/fr/docs/guide/c-interop#lier-des-bibliothèques-avec-taztoml)) et un `.gitignore`.
+
+```sh
+taz new demo
+cd demo
+taz run ada          # Hello, ada!
+taz build            # produit ./demo
+```
+
+Les autres fichiers du projet s'importent avec un chemin relatif au fichier qui importe, sans l'extension `.tz`. Les sous-dossiers sont permis :
+
+```text
+todo/
+  main.tz
+  util.tz
+  taz.toml
+  cmd/
+    add.tz
+```
+
+```taz
+// main.tz
+@imp "tz/os"
+@imp "./util"
+@imp "./cmd/add"
+
+fn main() -> void! {
+  args = os.args()
+  if (len(args) < 2 || args[0] != "add") {
+    util.fail("usage : todo add <tâche>")
+  }
+  try add.run(args[1])
+}
+```
+
+```taz
+// util.tz
+@imp "tz/io"
+@imp "tz/os"
+
+pub let file = "todo.txt"
+
+pub fn fail(msg: str) {
+  io.eprint(msg)
+  os.exit(2)
+}
+```
+
+```taz
+// cmd/add.tz
+@imp "tz/fs"
+@imp "tz/io"
+@imp "../util"
+
+pub fn run(tache: str) -> void! {
+  try fs.append(util.file, "{tache}\n")
+  io.print("ajouté : {tache}")
+}
+```
+
+`cmd/add.tz` atteint `util.tz` par `../util`, puisque le chemin part du fichier qui importe. Depuis `main.tz`, seuls `run` dans `add.tz`, ainsi que `file` et `fail` dans `util.tz`, sont visibles, parce qu'ils sont `pub`.
+
+Pour une vraie interface en ligne de commande, avec options et sous-commandes, voyez [tz/cli](/fr/docs/modules/cli).
+
+Dans l'éditeur, le serveur de langage propose les fichiers du projet après `@imp "`, et quand vous tapez le nom d'un fichier du projet pas encore importé, il le suggère et ajoute la ligne `@imp` en haut du fichier. Voir [Éditeurs et serveur de langage](/fr/docs/tooling/editors).
+
+## Modules standard
+
+La bibliothèque standard est intégrée au binaire `taz` : rien à installer, rien à télécharger.
+
+| Module | Contenu |
+|---|---|
+| [tz/io](/fr/docs/modules/io) | affichage, lecture de stdin, sortie formatée |
+| [tz/fs](/fr/docs/modules/fs) | fichiers, dossiers, chemins |
+| [tz/string](/fr/docs/modules/string) | recherche, découpage, espaces, casse, UTF-8, lecture de nombres |
+| [tz/math](/fr/docs/modules/math) | fonctions mathématiques, constantes, calcul entier vérifié |
+| [tz/os](/fr/docs/modules/os) | arguments, environnement, processus, sortie, Ctrl-C |
+| [tz/time](/fr/docs/modules/time) | horloges, pauses, dates |
+| [tz/json](/fr/docs/modules/json) | lecture et écriture de JSON |
+| [tz/http](/fr/docs/modules/http) | client HTTP et HTTPS (libcurl) |
+| [tz/sqlite](/fr/docs/modules/sqlite) | bases SQLite |
+| [tz/chaos](/fr/docs/modules/chaos) | hasard, mélange, injection de pannes |
+| [tz/color](/fr/docs/modules/color) | couleurs et styles dans le terminal |
+| [tz/term](/fr/docs/modules/term) | questions, tableaux, barres de progression, saisie touche par touche |
+| [tz/cli](/fr/docs/modules/cli) | options, arguments, sous-commandes, aide |
+
+Un module standard inconnu provoque une erreur qui rappelle la liste des noms valides.

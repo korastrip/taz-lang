@@ -1,0 +1,579 @@
+---
+title: tz/cli
+description: Analyse de la ligne de commande avec options typées, arguments positionnels, sous-commandes, aide générée et complétion shell.
+---
+
+`tz/cli` analyse les arguments de la ligne de commande : options typées, arguments positionnels, sous-commandes imbriquées, `--help` généré, `--version`, scripts de complétion pour le shell, et messages d'erreur qui proposent la bonne orthographe. Le module est écrit en Taz, au-dessus de [tz/os](/fr/docs/modules/os), [tz/io](/fr/docs/modules/io) et [tz/string](/fr/docs/modules/string).
+
+```taz
+@imp "tz/cli"
+```
+
+```taz
+@imp "tz/cli"
+@imp "tz/io"
+
+fn main() {
+  app = cli.app("salut", "Dire bonjour")
+  app.str("name", "n", "monde", "Qui saluer")
+  app.int("times", "t", 1, "Combien de fois")
+  app.bool("shout", "s", "Écrire en majuscules")
+  m = app.run()
+  for (i in 0..<m.int("times")) {
+    io.print("bonjour {m.str("name")}")
+  }
+}
+```
+
+```sh
+taz run salut.tz -n ada --times 2
+```
+
+## Types
+
+### App
+
+```taz
+pub struct App {
+  name: str
+  path: str
+  about: str
+  flags: [Flag]
+  args: [Arg]
+  subs: [App]
+  up: [[Flag]]
+  meta: {str: str}
+}
+```
+
+Une commande et ses définitions. Un `App` ne contient que des listes et des maps, qui sont partagées : une copie d'un `App` définit donc toujours les options de la même commande. Les méthodes de définition **paniquent** sur une erreur de programmation (nom en double, alias court invalide, argument obligatoire après un argument facultatif...) : ce sont des bugs, pas des saisies de l'utilisateur.
+
+```taz
+app = cli.app("todo", "Un petit gestionnaire de tâches")
+```
+
+### Matches
+
+```taz
+pub struct Matches {
+  name: str
+  help: str
+  app: App
+  vals: {str: [str]}
+  subs: [Matches]
+}
+```
+
+Le résultat de l'analyse pour un niveau de commande. `name` est le nom de la commande, `help` n'est rempli que si l'aide ou la version a été demandée, et `app` est l'`App` de ce niveau. Lisez les valeurs avec les méthodes de `Matches` ci-dessous plutôt que par `vals`. Lire un nom jamais défini, ou avec le mauvais type, provoque une panique.
+
+```taz
+m = app.run()
+io.print(m.name)
+```
+
+### Kind, Flag, Arg
+
+```taz
+pub enum Kind {
+  text
+  whole
+  real
+  toggle
+  many
+}
+
+pub struct Flag {
+  name: str
+  short: str
+  kind: Kind
+  def: str
+  showdef: bool
+  help: str
+  need: bool
+  env: str
+}
+
+pub struct Arg {
+  name: str
+  help: str
+  need: bool
+  rest: bool
+}
+```
+
+La forme stockée d'une définition d'option et d'un argument positionnel. Ces types sont publics parce qu'`App` les contient, mais on les crée toujours par les méthodes d'`App`, jamais à la main.
+
+## Définir une commande
+
+### app
+
+```taz
+pub fn app(name: str, about: str) -> App
+```
+
+Crée la commande racine. `about` devient la première ligne de l'aide.
+
+```taz
+app = cli.app("gat", "Un petit outil façon git")
+```
+
+### App.str, App.int, App.float
+
+```taz
+pub fn App.str(self, name: str, short: str, def: str, help: str)
+pub fn App.int(self, name: str, short: str, def: int, help: str)
+pub fn App.float(self, name: str, short: str, def: float, help: str)
+```
+
+Une option chaîne, entière ou flottante, avec une valeur par défaut. `short` est un alias d'un caractère, ou `""` pour aucun. Les valeurs entières et flottantes sont vérifiées pendant l'analyse.
+
+```taz
+app.str("file", "f", "todo.txt", "Fichier des tâches")
+app.int("max", "n", 10, "Nombre d'entrées")
+app.float("ratio", "", 0.5, "Taux d'échantillonnage")
+```
+
+### App.bool
+
+```taz
+pub fn App.bool(self, name: str, short: str, help: str)
+```
+
+Une option booléenne, fausse par défaut.
+
+```taz
+app.bool("verbose", "v", "Afficher plus de détails")
+```
+
+### App.list
+
+```taz
+pub fn App.list(self, name: str, short: str, help: str)
+```
+
+Une option chaîne répétable qui accumule toutes les valeurs reçues (`-I a -I b --include=c`). Elle vaut `[]` par défaut.
+
+```taz
+app.list("tag", "t", "Seulement ces étiquettes")
+```
+
+### App.require
+
+```taz
+pub fn App.require(self, name: str)
+```
+
+Rend obligatoire une option, ou l'argument `rest`.
+
+```taz
+commit.str("message", "m", "", "Message du commit")
+commit.require("message")
+```
+
+### App.arg, App.optarg, App.rest
+
+```taz
+pub fn App.arg(self, name: str, help: str)
+pub fn App.optarg(self, name: str, help: str)
+pub fn App.rest(self, name: str, help: str)
+```
+
+Les arguments positionnels. `arg` est obligatoire ; `optarg` est facultatif et vient après les obligatoires ; `rest` prend tous les arguments restants (zéro ou plus, au moins un avec `require`) et doit être le dernier. Options et arguments partagent le même espace de noms dans une commande.
+
+```taz
+add.arg("name", "Nom du dépôt distant")
+add.optarg("url", "URL du dépôt distant")
+log.rest("paths", "Limiter à ces chemins")
+```
+
+### App.sub
+
+```taz
+pub fn App.sub(self, name: str, about: str) -> App
+```
+
+Une sous-commande. C'est elle-même un `App`, avec ses propres options, arguments et sous-commandes. Une commande qui a des sous-commandes ne peut pas avoir d'arguments positionnels.
+
+```taz
+remote = app.sub("remote", "Gérer les dépôts distants")
+add = remote.sub("add", "Ajouter un dépôt distant")
+```
+
+### App.version
+
+```taz
+pub fn App.version(self, v: str)
+```
+
+Active `--version`, qui affiche `nom version`. La version vaut pour toutes les sous-commandes.
+
+```taz
+app.version("0.1.0")
+```
+
+### App.env
+
+```taz
+pub fn App.env(self, name: str, var: str)
+```
+
+L'option lit aussi la variable d'environnement `var` quand elle est absente de la ligne de commande. Pour une option `list`, la variable est découpée sur les virgules. L'aide affiche `(env: VAR)`.
+
+```taz
+app.str("token", "t", "", "Jeton d'API")
+app.env("token", "GAT_TOKEN")
+```
+
+### App.configfile, configdir
+
+```taz
+pub fn App.configfile(self, path: str)
+pub fn configdir(name: str) -> str
+```
+
+`configfile` lit les valeurs par défaut des options dans un fichier de configuration, s'il existe. `configdir` renvoie l'emplacement habituel de ce fichier : `$XDG_CONFIG_HOME/nom`, `%APPDATA%\nom` sous Windows, sinon `~/.config/nom`.
+
+```taz
+app.configfile(fs.join(cli.configdir("gat"), "config.toml"))
+```
+
+## Analyse
+
+### App.run, App.runwith
+
+```taz
+pub fn App.run(self) -> Matches
+pub fn App.runwith(self, args: [str]) -> Matches
+```
+
+`run` analyse `os.args()` ; `runwith` analyse la liste fournie. Sur `--help` ou `--version`, elles affichent le texte sur la sortie standard et quittent avec le code 0. Sur une erreur d'analyse, elles écrivent `error: <message>`, la ligne d'usage et une invitation à lancer `--help` sur la sortie d'erreur, puis quittent avec le code 2.
+
+```taz
+m = app.run()
+```
+
+### App.parse
+
+```taz
+pub fn App.parse(self, args: [str]) -> Matches!
+```
+
+Analyse pure : n'affiche rien et ne quitte jamais. Les erreurs reviennent sous forme d'`err(message)`. Pour `--help` et `--version`, le champ `help` du résultat contient le texte à afficher. Pratique dans les tests.
+
+```taz
+match (app.parse(["add", "x", "--prio", "abc"])) {
+  ok(m) => io.print(m.help)
+  err(e) => io.print(e)   // invalid value "abc" for --prio: expected an integer
+}
+```
+
+### App.fail
+
+```taz
+pub fn App.fail(self, msg: str)
+```
+
+Écrit `error: msg`, la ligne d'usage et l'invitation à lancer `--help` sur la sortie d'erreur, puis quitte avec le code 2. À utiliser pour vos propres vérifications.
+
+```taz
+if (m.int("max") < 1) {
+  app.fail("--max doit valoir au moins 1")
+}
+```
+
+### App.help, App.usage
+
+```taz
+pub fn App.help(self) -> str
+pub fn App.usage(self) -> str
+```
+
+Le texte d'aide généré, et la ligne d'usage seule.
+
+```taz
+io.print(app.usage())   // Usage: todo [options] <command>
+```
+
+## Lire les résultats
+
+### Matches.str, Matches.int, Matches.float, Matches.bool
+
+```taz
+pub fn Matches.str(self, name: str) -> str
+pub fn Matches.int(self, name: str) -> int
+pub fn Matches.float(self, name: str) -> float
+pub fn Matches.bool(self, name: str) -> bool
+```
+
+La valeur d'une option, ou sa valeur par défaut.
+
+```taz
+for (i in 0..<m.int("times")) {
+  io.print("bonjour {m.str("name")}")
+}
+```
+
+### Matches.list
+
+```taz
+pub fn Matches.list(self, name: str) -> [str]
+```
+
+Toutes les valeurs d'une option `list`, ou celles de l'argument `rest`.
+
+```taz
+for (p in s.list("paths")) {
+  io.print(p)
+}
+```
+
+### Matches.pos
+
+```taz
+pub fn Matches.pos(self, name: str) -> str
+```
+
+La valeur d'un argument positionnel, `""` si un argument facultatif est absent.
+
+```taz
+io.print("dépôt {r.pos("name")} -> {r.pos("url")}")
+```
+
+### Matches.has
+
+```taz
+pub fn Matches.has(self, name: str) -> bool
+```
+
+Vrai si l'option ou l'argument a été fourni, que ce soit sur la ligne de commande, par sa variable d'environnement ou dans le fichier de configuration.
+
+```taz
+if (m.has("ratio")) {
+  io.print("taux fixé explicitement")
+}
+```
+
+### Matches.cmd, Matches.sub
+
+```taz
+pub fn Matches.cmd(self) -> str
+pub fn Matches.sub(self) -> Matches
+```
+
+`cmd` donne le nom de la sous-commande invoquée (`""` s'il n'y en a pas). `sub` renvoie ses `Matches`, et panique s'il n'y en a pas.
+
+```taz
+match (m.cmd()) {
+  "add" => io.print("ajout de {m.sub().pos("text")}")
+  _ => io.print("liste")
+}
+```
+
+### Matches.fail
+
+```taz
+pub fn Matches.fail(self, msg: str)
+```
+
+Comme `App.fail`, avec la ligne d'usage de cette (sous-)commande.
+
+```taz
+s = m.sub()
+if (s.int("prio") > 5) {
+  s.fail("--prio doit être entre 1 et 5")
+}
+```
+
+## Écrire les options
+
+Toutes ces formes donnent la valeur `hey` à l'option `title` :
+
+```text
+-title=hey   -title hey   --title=hey   --title hey   -t hey   -t=hey
+```
+
+| Règle | Détail |
+|---|---|
+| Un ou deux tirets | Un nom long s'écrit après `-` ou `--`. Un alias court, après `-` uniquement. |
+| Valeur | Après `=`, ou dans l'argument suivant. L'argument suivant est toujours pris, même s'il commence par `-` : `--count -3` fonctionne. |
+| Options booléennes | La présence vaut vrai : `--verbose`, `-v`. Aussi `=true`, `=false`, `=1`, `=0`, sans tenir compte de la casse. `--no-verbose` met à faux. Une option booléenne ne prend jamais l'argument suivant. |
+| Options répétées | Une option `list` garde toutes les valeurs. Toute autre option donnée deux fois garde la dernière. |
+| Alias groupés | `-vx` équivaut à `-v -x` si les deux sont des alias booléens. La dernière lettre peut prendre l'argument suivant : `-vo out.txt`. Pas de valeur collée : `-n5` est une option inconnue, écrivez `-n 5` ou `-n=5`. Un nom long l'emporte sur un groupe. |
+| `--` | Termine les options ; tout ce qui suit est positionnel. |
+| `-` | Un tiret seul est un argument positionnel (par convention, l'entrée standard). |
+| Ordre | Options et arguments peuvent se mélanger : `todo add "acheter du lait" --prio 2`. |
+
+`tz/cli` ne retire jamais les guillemets, le shell l'a déjà fait. `-h`, `-help` et `--help` affichent l'aide de la commande où ils apparaissent. Les noms `help`, `version`, `completion` et l'alias court `h` sont réservés : les définir provoque une panique.
+
+## Sous-commandes
+
+Quand une commande a des sous-commandes, son premier argument positionnel doit être un nom de sous-commande ; si elle n'en reçoit aucun, l'erreur est `missing command`. Les sous-commandes s'imbriquent sans limite de profondeur : `app remote add --name x url`.
+
+Les options d'un parent sont globales pour ses sous-commandes. Elles peuvent figurer avant ou après le nom de la sous-commande (`todo --file t.txt add x` et `todo add x --file t.txt` reviennent au même), et leurs valeurs sont rangées dans les `Matches` du parent : lisez `m.str("file")`, pas `m.sub().str("file")`. Les options propres à une sous-commande se placent après son nom.
+
+## Environnement et fichier de configuration
+
+Une option absente de la ligne de commande prend la valeur de sa variable d'environnement (`App.env`), sinon celle du fichier de configuration (`App.configfile`), sinon sa valeur par défaut. Le fichier de configuration suit un petit sous-ensemble de TOML : des lignes `nom = valeur` avec des `"chaînes"` (échappements `\"`, `\\`, `\n`, `\t`), des nombres, `true`/`false`, des `["listes", "de chaînes"]` pour les options `list`, des `# commentaires`, et des sections `[sub]` ou `[sub.subsub]` pour les options des sous-commandes.
+
+```toml
+token = "abc123"
+verbose = true
+tag = ["prod", "eu"]
+
+[deploy]
+region = "us"
+```
+
+Un fichier absent est ignoré. Un nom inconnu, une valeur invalide ou une erreur de syntaxe produisent une erreur d'analyse qui indique le fichier et la ligne.
+
+## Complétion shell
+
+`--completion bash|zsh|fish`, placé avant toute sous-commande, affiche un script de complétion. Il complète les noms de sous-commandes (y compris imbriquées), les options de la commande courante et de ses parents, et se rabat sur les noms de fichiers.
+
+```sh
+gat --completion bash > /etc/bash_completion.d/gat
+gat --completion zsh  > ~/.zsh/_gat
+gat --completion fish > ~/.config/fish/completions/gat.fish
+```
+
+## Aide
+
+L'aide est générée à partir des définitions, avec une seule colonne alignée pour toutes les sections :
+
+```text
+A tiny todo manager
+
+Usage: todo [options] <command>
+
+Commands:
+  add                Add a task
+  list               List tasks
+  done               Mark tasks as done
+
+Options:
+  -f, --file <str>   Todo file (default: todo.txt)
+  -v, --verbose      Print more
+  -h, --help         Show this help
+      --version      Show the version
+```
+
+L'aide d'une sous-commande montre ses arguments, ses options, puis une section `Global options:` avec les options héritées des parents. Une entrée peut se terminer par `(required)`, `(repeatable)`, `(env: VAR)` ou `(default: x)` ; la valeur par défaut n'apparaît que si elle n'est ni vide ni nulle. Les textes fixes de l'aide (`Usage:`, `Options:`...) sont en anglais.
+
+## Erreurs
+
+| Message | Cas |
+|---|---|
+| `unknown flag --titel (did you mean --title?)` | option inconnue ; la suggestion est le nom long le plus proche, à deux modifications au plus |
+| `flag --title needs a value` | option à valeur placée en dernier argument |
+| `invalid value "abc" for --count: expected an integer` | aussi `expected a number` (flottant) et `expected true or false` (booléen) |
+| `flag --no-verbose does not take a value` | `--no-x=...` |
+| `missing required flag --title` | vérifié après l'analyse, en partant de la racine |
+| `missing argument <file>` | argument obligatoire absent |
+| `unexpected argument "x"` | plus d'arguments que prévu |
+| `unknown command "ad" (did you mean "add"?)` | premier argument d'une commande à sous-commandes |
+| `missing command` | aucune sous-commande donnée à une commande qui en attend une |
+
+```text
+$ gat comit
+error: unknown command "comit" (did you mean "commit"?)
+Usage: gat [options] <command>
+Run 'gat --help' for more information.
+```
+
+## Sortie JSON et codes de retour
+
+Une option `--json` est une option booléenne comme une autre ; [json.print](/fr/docs/modules/json) affiche une valeur JSON indentée sur la sortie standard :
+
+```taz
+app.bool("json", "", "Sortie JSON au lieu de texte")
+m = app.run()
+if (m.bool("json")) {
+  json.print(json.frommap(stats))
+} else {
+  io.print(term.table(["NOM", "NOMBRE"], lignes))
+}
+```
+
+| Code | Cas |
+|---|---|
+| 0 | succès (`main` a terminé, ou `main() -> int` a renvoyé 0) |
+| 1 | `main() -> void!` a renvoyé une erreur, affichée sous la forme `error: <message>` |
+| 2 | erreur d'usage : `run()` n'a pas pu analyser les arguments, ou `fail(msg)` a été appelé |
+| 101 | panique : un bug, comme un dépassement d'entier, un indice hors limites, un `unwrap` sur `none` |
+| 130 | par convention après Ctrl-C (`os.catchinterrupt()`, puis `os.exit(130)`) |
+
+`main() -> int` renvoie son propre code, ramené à l'intervalle 0..255.
+
+## Publier un outil
+
+`taz build outil.tz -o outil` produit un binaire natif de quelques dizaines de kilo-octets qui n'a besoin que de la bibliothèque C (plus libcurl ou SQLite si vous utilisez [tz/http](/fr/docs/modules/http) ou [tz/sqlite](/fr/docs/modules/sqlite)). Sous Linux, `taz build --static` intègre tout dans le binaire, qui tourne alors sur n'importe quelle distribution. `taz build` compile pour la machine sur laquelle il s'exécute : chaque plateforme se compile sur cette plateforme.
+
+Le dépôt de Taz fournit un workflow GitHub réutilisable qui compile pour macOS (arm64, x86-64), Linux (x86-64, arm64, statique) et Windows (x86-64), puis joint les binaires à une release GitHub quand vous poussez un tag :
+
+```yaml
+# .github/workflows/release.yml dans le dépôt de votre outil
+on:
+  push:
+    tags: ["v*"]
+jobs:
+  release:
+    uses: korastrip/taz-lang/.github/workflows/release-cli.yml@main
+    with:
+      entry: mytool.tz
+      name: mytool
+    permissions:
+      contents: write
+```
+
+## Exemple : un petit outil façon git
+
+```taz
+@imp "tz/cli"
+@imp "tz/io"
+
+fn main() {
+  app = cli.app("gat", "Un petit outil façon git")
+  app.version("0.1.0")
+  app.bool("verbose", "v", "Afficher plus de détails")
+  app.str("dir", "C", ".", "Faire comme si l'on démarrait dans ce dossier")
+
+  commit = app.sub("commit", "Enregistrer les modifications")
+  commit.str("message", "m", "", "Message du commit")
+  commit.require("message")
+  commit.bool("all", "a", "Indexer d'abord les fichiers modifiés")
+
+  remote = app.sub("remote", "Gérer les dépôts distants")
+  add = remote.sub("add", "Ajouter un dépôt distant")
+  add.str("branch", "b", "main", "Branche à suivre")
+  add.arg("name", "Nom du dépôt")
+  add.arg("url", "URL du dépôt")
+  remote.sub("list", "Lister les dépôts distants")
+
+  log = app.sub("log", "Afficher l'historique")
+  log.int("max", "n", 10, "Nombre d'entrées")
+  log.list("author", "", "Seulement ces auteurs")
+  log.rest("paths", "Limiter à ces chemins")
+
+  m = app.run()
+  s = m.sub()
+  match (s.name) {
+    "commit" => io.print("commit -m {s.str("message")} all={s.bool("all")}")
+    "remote" => {
+      r = s.sub()
+      match (r.name) {
+        "add" => io.print("dépôt {r.pos("name")} -> {r.pos("url")} ({r.str("branch")})")
+        _ => io.print("origin")
+      }
+    }
+    _ => io.print("log -n {s.int("max")} {len(s.list("paths"))} chemins")
+  }
+}
+```
+
+```sh
+gat -v remote add --branch dev origin https://example.com/x.git
+gat commit -am "correctif"   # groupe : -a, puis -m prend "correctif"
+gat log -n 3 -- -chemin-bizarre
+```
+
+Un outil complet se trouve dans `examples/cli_todo.tz` du dépôt.

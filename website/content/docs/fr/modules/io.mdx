@@ -1,0 +1,171 @@
+---
+title: tz/io
+description: Entrée et sortie standard, en couleur ou non, et affichage formaté.
+---
+
+`tz/io` écrit sur stdout et stderr et lit stdin. C'est le module que presque tous les programmes importent.
+
+```taz
+@imp "tz/io"
+```
+
+L'écriture sur stdout ne peut pas échouer du point de vue de l'API, comme `print` dans la plupart des langages. La lecture, si : `readline` et `readall` renvoient un résultat, `input` un optionnel.
+
+Dans une console Windows, la sortie passe par `WriteConsoleW` et l'entrée par `ReadConsoleW` : le texte UTF-8 s'affiche correctement sans toucher à la page de code de la console.
+
+## Écrire
+
+### print
+
+```taz
+pub fn print(s: str)
+```
+
+Écrit `s` puis un retour à la ligne sur stdout.
+
+```taz
+io.print("bonjour")
+io.print("{len(noms)} noms")
+```
+
+### eprint
+
+```taz
+pub fn eprint(s: str)
+```
+
+Écrit `s` puis un retour à la ligne sur stderr. Stdout est vidé avant, pour que les deux flux restent dans l'ordre dans un terminal.
+
+```taz
+io.eprint("attention : pas de fichier de config, valeurs par défaut")
+```
+
+### write et ewrite
+
+```taz
+pub extern fn write(s: str) -> void
+pub extern fn ewrite(s: str) -> void
+```
+
+Comme `print` et `eprint`, sans le retour à la ligne.
+
+```taz
+io.write("chargement... ")
+io.write("ok\n")
+io.ewrite("3 fichiers ignorés\n")
+```
+
+### flush
+
+```taz
+pub extern fn flush() -> void
+```
+
+Vide les tampons de stdout et stderr. Utile après un `write` dont le texte ne se termine pas par un retour à la ligne et doit apparaître tout de suite.
+
+```taz
+io.write("> ")
+io.flush()
+```
+
+### printc et eprintc
+
+```taz
+pub fn printc(s: str, style: str)
+pub fn eprintc(s: str, style: str)
+```
+
+`print` et `eprint` avec un style de couleur. Le style reprend les mots de [`color.style`](/fr/docs/modules/color#style), par exemple `"bold green"` ou `"white on red"`. Si le flux n'est pas un terminal, le texte reste brut.
+
+```taz
+io.printc("terminé", "bold green")
+io.eprintc("erreur : disque plein", "red")
+```
+
+## Affichage formaté
+
+### printf et eprintf
+
+```taz
+io.printf(format, args...)
+io.eprintf(format, args...)
+```
+
+Affiche du texte formaté sur stdout (`printf`) ou stderr (`eprintf`), à la manière du `printf` de C. Aucun retour à la ligne n'est ajouté : terminez le format par `\n` si vous en voulez un.
+
+Le format doit être une chaîne littérale. Le compilateur la lit et vérifie le nombre d'arguments et le type de chacun : un format faux est une erreur de compilation, pas un plantage à l'exécution.
+
+```taz
+io.printf("%-8s %5.2f\n", nom, prix)
+io.printf("%d fichiers, %d%% faits\n", n, pourcent)
+```
+
+| Spécificateur | Argument | Résultat |
+|---|---|---|
+| `%d` | `int` | décimal |
+| `%x`, `%X`, `%o` | `int` | hexadécimal (minuscules, majuscules), octal |
+| `%f` | `float` | 6 décimales par défaut, `%.2f` pour 2 |
+| `%e`, `%g` | `float` | comme en C : notation exponentielle, ou `%g` qui choisit entre `%f` et `%e` |
+| `%s`, `%v` | toute valeur affichable | le même texte que `str(x)` ou `"{x}"` |
+| `%%` | aucun | un `%` littéral |
+
+Entre le `%` et la lettre, vous pouvez placer des options, une largeur et une précision : `%5d` occupe 5 colonnes, `%-10s` aligne à gauche, `%05d` complète avec des zéros, `%+d` affiche toujours le signe. Pour `%s`, la largeur se compte en caractères et non en octets, donc un texte accentué reste aligné.
+
+`string.format` prend le même format et renvoie le texte au lieu de l'afficher. Le [guide sur les chaînes](/fr/docs/guide/strings) détaille le formatage.
+
+## Lire
+
+### input
+
+```taz
+pub fn input(prompt: str) -> str?
+```
+
+Affiche `prompt`, puis lit une ligne sans son retour à la ligne. Renvoie `none` en fin d'entrée, ce qui donne des boucles de lecture très courtes.
+
+```taz
+while (true) {
+  match (io.input("nom ? ")) {
+    none => break
+    nom => io.print("bonjour {nom}")
+  }
+}
+```
+
+### readline
+
+```taz
+pub extern fn readline() -> str!
+```
+
+Lit une ligne, sans le `\n` ni le `\r\n`. En fin d'entrée, renvoie l'erreur `end of input`. À choisir quand vous voulez l'erreur plutôt qu'un optionnel.
+
+```taz
+@imp "tz/io"
+
+fn main() -> void! {
+  ligne = try io.readline()
+  io.print("reçu : {ligne}")
+}
+```
+
+### readall
+
+```taz
+pub extern fn readall() -> str!
+```
+
+Lit tout ce qui reste sur stdin, en une seule chaîne.
+
+```taz
+@imp "tz/io"
+
+fn main() -> void! {
+  texte = try io.readall()
+  io.print("{len(texte)} octets")
+}
+```
+
+<Callout title="Voir aussi">
+[`tz/term`](/fr/docs/modules/term) pose des questions (`confirm`, `ask`, `select`) et lit les touches une par une. [`tz/color`](/fr/docs/modules/color) construit des chaînes colorées.
+</Callout>

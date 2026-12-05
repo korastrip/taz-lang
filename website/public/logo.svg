@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <title>Taz</title>
+  <rect x="8" y="10" width="48" height="11" rx="5.5" fill="#FFB347"/>
+  <path d="M17 29 H47 L32 54 Z" fill="#FF6B2C" stroke="#FF6B2C" stroke-width="6" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,118 @@
+---
+title: Erreurs
+description: Les résultats T!, la propagation avec try, le traitement avec match, et la différence avec les paniques.
+---
+
+Taz distingue deux sortes d'échec. Une **erreur** est un cas prévu, comme un fichier absent ou un nombre mal écrit : la fonction la renvoie et l'appelant décide quoi en faire. Une **panique** signale un bogue, comme un dépassement de capacité ou un indice hors limites : le programme s'arrête sur-le-champ.
+
+## Les résultats : T!
+
+Une fonction qui peut échouer renvoie `T!` : soit une valeur de type `T`, soit une erreur accompagnée d'un message `str`. Renvoyez une valeur ordinaire en cas de succès et `err("message")` en cas d'échec :
+
+```taz
+@imp "tz/string"
+
+fn lire_port(s: str) -> int! {
+  n = try string.parseint(s)
+  if (n < 1 || n > 65535) {
+    return err("port hors limites : {n}")
+  }
+  n
+}
+```
+
+Une fonction qui réussit ou échoue sans produire de valeur renvoie `void!` et se termine par `ok()` :
+
+```taz
+fn verifier(n: int) -> void! {
+  if (n < 0) {
+    return err("valeur négative")
+  }
+  ok()
+}
+```
+
+Toutes les fonctions faillibles de la bibliothèque standard renvoient `T!` : `fs.read(path) -> str!`, `os.run(cmd, args) -> Output!`, `json.parse(s) -> Json!`, etc. Leurs messages suivent le modèle `"<opération> <sujet>: <raison>"`, par exemple `read config.toml: no such file or directory`.
+
+## Propager avec try
+
+`try expr` déballe un résultat. En cas de succès, il donne la valeur ; en cas d'erreur, il renvoie aussitôt l'erreur depuis la fonction en cours :
+
+```taz
+fn charger_port(chemin: str) -> int! {
+  texte = try fs.read(chemin)
+  try lire_port(string.trim(texte))
+}
+```
+
+`try` n'est permis que dans une fonction qui renvoie un résultat. Dans une fonction annotée avec un autre type, le compilateur répond `try can only be used in a function that returns a result`.
+
+Une fonction **sans** annotation de retour qui utilise `try` devient une fonction qui renvoie un résultat. Les petits scripts restent ainsi courts :
+
+```taz
+fn afficher(s: str) {
+  p = try lire_port(s)      // afficher renvoie désormais void!
+  io.print("port {p}")
+}
+```
+
+## main et codes de sortie
+
+`fn main()` peut ne rien renvoyer, renvoyer un `int` ou un `void!`. Avec `void!`, une erreur renvoyée par `main` s'affiche sur stderr sous la forme `error: <message>` et le programme se termine avec le code 1 :
+
+```taz
+fn main() -> void! {
+  p = try lire_port("nope")
+  io.print("port {p}")
+}
+```
+
+```text
+error: invalid integer
+```
+
+Comme un `main` sans annotation qui utilise `try` renvoie `void!`, écrire simplement `fn main()` produit le même comportement.
+
+`main() -> int` renvoie son propre code de sortie (ramené à 0..255).
+
+| Code | Situation |
+|---|---|
+| 0 | `main` s'est terminé normalement (ou a renvoyé 0) |
+| 1 | `main` a renvoyé une erreur |
+| 2 | erreur d'utilisation signalée par [tz/cli](/fr/docs/modules/cli) |
+| 101 | panique |
+
+## Traiter une erreur sur place
+
+`match` avec `ok(v)` et `err(e)` couvre les deux cas :
+
+```taz
+match (lire_port("99999")) {
+  ok(p) => io.print("port {p}")
+  err(e) => io.eprint("port invalide : {e}")
+}
+```
+
+Pour les cas courants, les résultats ont des méthodes :
+
+| Méthode | Donne |
+|---|---|
+| `r.or(defaut)` | la valeur, ou `defaut` en cas d'erreur |
+| `r.unwrap()` | la valeur ; panique avec `unwrap of error: <message>` en cas d'erreur |
+| `r.is_ok()`, `r.is_err()` | un `bool` |
+
+```taz
+port = lire_port(texte).or(8080)
+```
+
+`unwrap()` transforme une erreur en panique. Réservez-le aux endroits où une erreur serait un bogue de votre programme.
+
+## Paniques
+
+Une panique arrête immédiatement le programme : stdout est vidé, l'emplacement s'affiche sur stderr et le code de sortie vaut 101.
+
+```text
+script.tz:12: panic: integer overflow
+```
+
+Le runtime panique sur un dépassement de capacité entier, une division par zéro, un indice hors limites, un `int(x)` sur un flottant hors limites ou NaN, un décalage de plus de 63 bits, un `unwrap()` sur `none` ou sur une erreur, et un `assert` qui échoue. Vous pouvez déclencher une panique avec `panic("message")`. Une panique ne se rattrape pas.

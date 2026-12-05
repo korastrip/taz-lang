@@ -1,0 +1,208 @@
+---
+title: tz/fs
+description: Lire et écrire des fichiers, lister et créer des dossiers, découper des chemins.
+---
+
+`tz/fs` regroupe les fichiers, les dossiers et quelques fonctions sur les chemins.
+
+```taz
+@imp "tz/fs"
+```
+
+Toute opération qui touche au disque renvoie un résultat (`T!`) : elle s'utilise avec `try` ou `match`. Les messages d'erreur ont la forme `"<op> <chemin>: <raison>"`, et les raisons sont identiques sur tous les systèmes : `no such file or directory`, `permission denied`, `file exists`, `not a directory`, `is a directory`, `directory not empty`, `empty path`, `path contains a NUL byte`...
+
+```taz
+match (fs.read("absent.txt")) {
+  ok(texte) => io.print(texte)
+  err(e) => io.eprint(e)
+}
+```
+
+Sous Windows, les chemins passent par l'API en caractères larges (conversion UTF-8 vers UTF-16 et retour), et `\` compte aussi comme séparateur pour `base`, `dir` et `join`.
+
+## Fichiers
+
+### read
+
+```taz
+pub extern fn read(path: str) -> str!
+```
+
+Renvoie tout le contenu d'un fichier. Les octets ne sont pas validés comme UTF-8.
+
+```taz
+texte = try fs.read("notes.txt")
+```
+
+### write
+
+```taz
+pub extern fn write(path: str, data: str) -> void!
+```
+
+Crée le fichier ou le vide, puis y écrit `data`.
+
+```taz
+try fs.write("notes.txt", "première ligne\n")
+```
+
+### append
+
+```taz
+pub extern fn append(path: str, data: str) -> void!
+```
+
+Crée le fichier au besoin et ajoute `data` à la fin.
+
+```taz
+try fs.append("notes.txt", "deuxième ligne\n")
+```
+
+### rename
+
+```taz
+pub extern fn rename(from: str, to: str) -> void!
+```
+
+Déplace ou renomme un fichier ou un dossier. Si `to` existe déjà, il est remplacé.
+
+```taz
+try fs.rename("notes.txt", "archives/notes.txt")
+```
+
+### remove
+
+```taz
+pub extern fn remove(path: str) -> void!
+```
+
+Supprime un fichier ou un dossier vide.
+
+```taz
+try fs.remove("archives/notes.txt")
+```
+
+## Tests
+
+### exists
+
+```taz
+pub extern fn exists(path: str) -> bool
+```
+
+Vrai si quelque chose existe à `path`. Les liens symboliques sont suivis.
+
+```taz
+if (!fs.exists("config.toml")) {
+  io.eprint("pas de fichier de config")
+}
+```
+
+### isfile et isdir
+
+```taz
+pub extern fn isfile(path: str) -> bool
+pub extern fn isdir(path: str) -> bool
+```
+
+Vrai si `path` est un fichier ordinaire, ou un dossier.
+
+```taz
+if (fs.isdir("src")) {
+  io.print("src est un dossier")
+}
+```
+
+## Dossiers
+
+### list
+
+```taz
+pub extern fn list(path: str) -> [str]!
+```
+
+Noms des entrées d'un dossier, sans `.` ni `..`, triés octet par octet : la sortie est la même sur toutes les machines.
+
+```taz
+for (nom in try fs.list(".")) {
+  io.print(nom)
+}
+```
+
+### mkdir
+
+```taz
+pub extern fn mkdir(path: str) -> void!
+```
+
+Crée un dossier. Le parent doit exister.
+
+```taz
+try fs.mkdir("out")
+```
+
+### mkdirs
+
+```taz
+pub fn mkdirs(path: str) -> void!
+```
+
+Crée un dossier et tous les parents manquants, comme `mkdir -p`.
+
+```taz
+try fs.mkdirs("out/rapports/2026")
+```
+
+## Chemins
+
+Ces fonctions travaillent uniquement sur le texte du chemin, sans jamais lire le disque.
+
+### join
+
+```taz
+pub fn join(a: str, b: str) -> str
+```
+
+Assemble deux morceaux avec `/`, sans doubler le séparateur. Si l'un des deux est vide, renvoie l'autre.
+
+```taz
+p = fs.join("out", "rapport.txt")    // "out/rapport.txt"
+```
+
+### base
+
+```taz
+pub fn base(path: str) -> str
+```
+
+Dernier élément du chemin, comme `basename` en POSIX. `base("a/b/")` vaut `b` et `base("")` vaut `.`.
+
+```taz
+fs.base("/home/ada/notes.txt")       // "notes.txt"
+```
+
+### dir
+
+```taz
+pub fn dir(path: str) -> str
+```
+
+Tout sauf le dernier élément, comme `dirname` en POSIX. `dir("a/b/")` vaut `a` et `dir("c")` vaut `.`.
+
+```taz
+fs.dir("/home/ada/notes.txt")        // "/home/ada"
+```
+
+### ext
+
+```taz
+pub fn ext(path: str) -> str
+```
+
+L'extension avec son point, selon les règles de Python : `ext("x.tar.gz")` vaut `.gz`, et `ext(".bashrc")` vaut `""`, car un point initial ne marque pas une extension.
+
+```taz
+if (fs.ext(nom) == ".tz") {
+  io.print("source Taz : {nom}")
+}
+```

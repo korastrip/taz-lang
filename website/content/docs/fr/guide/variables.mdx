@@ -1,0 +1,176 @@
+---
+title: Variables et types
+description: Déclarer des variables, les types disponibles et le comportement des nombres.
+---
+
+## Instructions et commentaires
+
+Une instruction se termine en fin de ligne, sans point-virgule. Elle continue sur la ligne suivante si la ligne finit par un opérateur binaire ou une virgule, ou tant qu'une `(`, un `[` ou une `{` reste ouvert :
+
+```taz
+total = prix * quantite +
+  livraison
+noms = [
+  "ada",
+  "linus",
+]
+```
+
+Les commentaires s'écrivent `//` jusqu'à la fin de la ligne, ou `/* ... */`, que l'on peut imbriquer.
+
+## Déclarer une variable
+
+La première affectation d'un nom le déclare et fixe son type. Aucun mot-clé n'est nécessaire :
+
+```taz
+total = 0          // int
+ratio = 0.5        // float
+nom = "ada"        // str
+fini = false       // bool
+```
+
+Lui affecter plus tard une valeur d'un autre type est une erreur de compilation :
+
+```text
+script.tz:7:11: error: cannot assign str to 'total', which has type int
+      total = "a"
+              ^~~
+hint: a variable keeps the type of its first assignment
+```
+
+`let` déclare une liaison qu'on ne peut plus réaffecter :
+
+```taz
+let pi = 3.14159
+pi = 3.0   // erreur : cannot assign to immutable variable 'pi'
+```
+
+Les paramètres de fonction et les variables de boucle sont eux aussi immuables. On ne peut pas non plus redéclarer un nom dans un bloc imbriqué : le compilateur refuse le masquage et vous demande de choisir un autre nom.
+
+## Annotations de type
+
+Les types sont inférés. N'en écrivez un que lorsque le compilateur n'a rien pour le deviner, en général une liste ou une map vide :
+
+```taz
+noms: [str] = []
+ages: {str: int} = {}
+port: int? = none
+```
+
+## Types de base
+
+| Type | Signification | En C |
+|---|---|---|
+| `int` | entier signé sur 64 bits | `int64_t` |
+| `float` | flottant sur 64 bits | `double` |
+| `bool` | `true` ou `false` | `bool` |
+| `str` | chaîne UTF-8 immuable, voir [Chaînes](/fr/docs/guide/strings) | pointeur + longueur |
+| `[T]` | liste extensible de `T` | structure à compteur de références |
+| `{K: V}` | table de hachage, clés de type `int`, `str` ou `bool` | structure à compteur de références |
+| `T?` | optionnel, voir [Optionnels](/fr/docs/guide/optionals) | structure avec un drapeau |
+| `T!` | résultat, voir [Erreurs](/fr/docs/guide/errors) | structure avec un drapeau et un message |
+| `range` | intervalle d'entiers, `1...10` ou `0..<n` | structure |
+
+Une liste contient un seul type d'élément, déduit de son contenu : `[1, 2, 3]` est un `[int]`, et `[1, "deux"]` ne compile pas. Les listes et les maps sont détaillées dans la page [Mémoire](/fr/docs/guide/memory).
+
+```taz
+nombres = [1, 2, 3]
+premier = nombres[0]
+ages = {"ada": 36, "linus": 29}
+ages["grace"] = 85
+```
+
+## Les intervalles sont des valeurs
+
+`a...b` inclut `b`, `a..<b` s'arrête juste avant. Un intervalle a le type `range` : on peut le ranger dans une variable, le passer à une fonction ou le parcourir.
+
+```taz
+fn somme(r: range) -> int {
+  s = 0
+  for (i in r) {
+    s += i
+  }
+  s
+}
+
+fn main() {
+  print("{somme(1...4)} {somme(0..<4)}")   // 10 6
+}
+```
+
+## Pas de conversion implicite
+
+`int` et `float` ne se mélangent jamais : `1.0 + 2` est refusé. Convertissez explicitement :
+
+```taz
+n = 7
+moitie = float(n) / 2.0     // 3.5
+entier = int(3.9)           // 3, tronqué vers zéro
+texte = str(n) + " articles"
+```
+
+`str(x)` accepte `int`, `float`, `bool`, `str` et les énumérations sans champs (il donne alors le nom de la variante). Pour lire un nombre dans du texte, passez par `string.parseint` ou `string.parsefloat` de [tz/string](/fr/docs/modules/string), qui renvoient un résultat.
+
+La seule conversion implicite va de `T` vers `T?` : une valeur simple est acceptée là où un optionnel est attendu.
+
+## Arithmétique vérifiée
+
+L'arithmétique entière est vérifiée. Un dépassement de capacité, une division ou un modulo par zéro, un indice hors limites ou un `int(x)` sur un flottant trop grand arrête le programme avec le fichier et la ligne, et le code de sortie 101 :
+
+```text
+script.tz:6: panic: integer overflow
+```
+
+La division de flottants suit IEEE 754 : `1.0 / 0.0` vaut `inf`, sans panique.
+
+Si vous voulez une arithmétique qui reboucle (hachages, sommes de contrôle), utilisez `+%`, `-%` et `*%` :
+
+```taz
+@imp "tz/math"
+
+fn main() {
+  x = math.maxint +% 1
+  print("{x}")    // -9223372036854775808
+}
+```
+
+[tz/math](/fr/docs/modules/math) propose aussi `checkadd`, `checksub`, `checkmul` et `checkdiv`, qui renvoient `none` au lieu de paniquer.
+
+## Opérateurs
+
+| Catégorie | Opérateurs |
+|---|---|
+| Arithmétique | `+ - * / %` |
+| Avec rebouclage | `+% -% *%` |
+| Comparaison | `== != < <= > >=` |
+| Logique | `&& \|\| !` |
+| Bits (int uniquement) | `& \| ^ << >> ~` |
+| Affectation | `= += -= *= /= %=` |
+| Intervalles | `...` `..<` |
+
+Les priorités sont celles de Go : `* / % *% & << >>` passent avant `+ - +% -% | ^`, puis viennent les intervalles, les comparaisons, `&&` et `||`. Un décalage d'un nombre négatif de bits, ou de 64 bits ou plus, provoque une panique.
+
+## Littéraux
+
+```taz
+a = 1_000_000      // le _ sépare les chiffres
+b = 0xff           // hexadécimal
+c = 0b1010         // binaire
+d = 2.5
+e = 1.0e3          // exposant : 1000.0
+```
+
+Un littéral flottant demande un chiffre de chaque côté du point : `1.0`, pas `1.` ni `.5`. Avec un exposant, le point reste obligatoire : `1.0e3`, pas `1e3`.
+
+## Constantes
+
+Au niveau supérieur d'un fichier, `let` déclare une constante, et `pub let` l'exporte vers les autres modules. Les calculs sur des littéraux numériques sont faits à la compilation, avec contrôle de dépassement :
+
+```taz
+let limite = 10 * 1024
+pub let nom = "demo"
+
+fn main() {
+  print("{nom} : {limite}")
+}
+```

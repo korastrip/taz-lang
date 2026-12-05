@@ -1,0 +1,156 @@
+---
+title: Chaînes et formatage
+description: Le type str, l'interpolation, les échappements, octets et caractères, et la sortie formatée avec printf et format.
+---
+
+## Le type str
+
+`str` est une chaîne UTF-8 immuable. Les chaînes ont un compteur de références : les affecter ou les passer à une fonction ne recopie pas les octets, et elles sont libérées dès que la dernière référence disparaît. Aucune fonction ne modifie une chaîne sur place, chaque opération en renvoie une nouvelle.
+
+Un littéral s'écrit entre guillemets droits et tient sur une seule ligne. Pour un saut de ligne, écrivez `\n`.
+
+## Interpolation
+
+`{expr}` dans un littéral insère la valeur de n'importe quelle expression de type `int`, `float`, `bool` ou `str`, ou d'une énumération dont les variantes n'ont pas de champs (on obtient le nom de la variante) :
+
+```taz
+nom = "Zoé"
+n = 3
+io.print("salut {nom}, {n * 2} pommes, {string.upper(nom)}")
+// salut Zoé, 6 pommes, ZOÉ
+```
+
+L'expression peut contenir des appels, des chaînes, et même un `if` :
+
+```taz
+io.print("{n} {if (n > 1) { "fichiers" } else { "fichier" }}")
+```
+
+Les structures, les listes, les optionnels, les résultats et les énumérations à champs ne s'interpolent pas. Mettez-les en forme vous-même, déballez-les d'abord, ou passez par `string.join` pour une liste de chaînes. Les flottants s'écrivent sous leur forme exacte la plus courte, toujours avec un point ou un exposant : `3.0`, `0.1`, `1e+21`.
+
+## Échappements
+
+| Séquence | Caractère |
+|---|---|
+| `\n`, `\t`, `\r` | saut de ligne, tabulation, retour chariot |
+| `\\`, `\"` | barre oblique inverse, guillemet |
+| `\{`, `\}` | accolades littérales (pas d'interpolation) |
+| `\0` | octet NUL |
+| `\u{XXXX}` | point de code Unicode, par exemple `\u{2603}` pour ☃ |
+
+```taz
+io.print("accolades : \{pas interpolé\}")   // accolades : {pas interpolé}
+```
+
+## Octets et caractères
+
+`len(s)` donne la longueur en **octets**, en temps constant. `s[i]` renvoie le i-ème octet sous forme d'`int`, avec contrôle des limites. `s.slice(a, b)` renvoie les octets de `a` à `b` (exclu) dans une nouvelle `str` :
+
+```taz
+nom = "Zoé"
+io.print("{len(nom)}")          // 4 : le é occupe deux octets
+io.print("{nom[0]}")            // 90, l'octet de 'Z'
+io.print(nom.slice(0, 2))       // Zo
+```
+
+Pour travailler sur les caractères, utilisez [tz/string](/fr/docs/modules/string) : `string.count(s)` compte les caractères UTF-8, `string.chars(s)` les renvoie dans une `[str]` et `string.codes(s)` sous forme de points de code.
+
+```taz
+io.print("{string.count(nom)}")     // 3
+for (c in string.chars(nom)) {
+  io.write("[{c}]")                 // [Z][o][é]
+}
+```
+
+## Opérateurs
+
+`+` concatène deux chaînes. `==`, `!=`, `<`, `<=`, `>` et `>=` les comparent octet par octet :
+
+```taz
+complet = "ab" + "cd"              // abcd
+io.print("{"abricot" < "banane"}") // true
+```
+
+Pour construire une longue chaîne morceau par morceau, rassemblez les parties dans une `[str]` et appelez `string.join(parties, "")`, qui n'alloue qu'une fois.
+
+Rien n'est converti automatiquement : `"total : " + n` avec un `int` ne compile pas. Utilisez l'interpolation (`"total : {n}"`) ou `str(n)`.
+
+## Opérations courantes
+
+[tz/string](/fr/docs/modules/string) regroupe le travail quotidien sur le texte : `in`, `prefix`, `suffix`, `cutprefix`, `cutsuffix`, `find`, `split`, `lines`, `words`, `join`, `trim`, `replace`, `repeat`, `padleft`, `padright`, `upper`, `lower`, `parseint`, `parsefloat`…
+
+```taz
+@imp "tz/string"
+
+fn main() {
+  ligne = "  name = taz  "
+  morceaux = string.split(string.trim(ligne), "=")
+  cle = string.trim(morceaux[0])
+  if (string.prefix(cle, "na")) {
+    print(string.upper(cle))         // NAME
+  }
+}
+```
+
+## Sortie formatée : printf et format
+
+`io.printf(fmt, args...)` affiche une chaîne formatée sur stdout sans ajouter de saut de ligne, comme le `printf` du C. `io.eprintf(fmt, args...)` fait de même sur stderr. `string.format(fmt, args...)` renvoie la chaîne formatée au lieu de l'afficher :
+
+```taz
+@imp "tz/io"
+@imp "tz/string"
+
+fn main() {
+  fruits = ["pomme", "cerise", "figue"]
+  prix = [1.5, 12.25, 0.8]
+  for (i, nom in fruits) {
+    io.printf("%-8s %5.2f\n", nom, prix[i])
+  }
+  ligne = string.format("%d%% terminé", 75)
+  io.print(ligne)
+}
+```
+
+```text
+pomme     1.50
+cerise   12.25
+figue     0.80
+75% terminé
+```
+
+La chaîne de format doit être un littéral. Le compilateur la lit et vérifie le nombre d'arguments ainsi que le type de chacun par rapport à son spécificateur : une incohérence est une erreur de compilation, pas une surprise à l'exécution. L'appel est ensuite réécrit en interpolation, si bien qu'aucune analyse du format n'a lieu à l'exécution.
+
+```text
+script.tz:3:21: error: %d expects an int, found float
+      io.printf("%d\n", 1.5)
+                        ^~~
+hint: convert with int(x), or use %f
+```
+
+| Spécificateur | Argument | Résultat |
+|---|---|---|
+| `%d` | `int` | décimal |
+| `%x`, `%X` | `int` | hexadécimal en minuscules ou en majuscules : `255` donne `ff` ou `FF` |
+| `%o` | `int` | octal : `8` donne `10` |
+| `%f` | `float` | 6 décimales par défaut : `3.14159` donne `3.141590` |
+| `%.2f` | `float` | 2 décimales (précision au choix) |
+| `%e` | `float` | notation exponentielle : `1234.5` donne `1.234500e+03` |
+| `%g` | `float` | la plus courte de `%f` et `%e` : `0.0001` donne `0.0001` |
+| `%s` | `int`, `float`, `bool`, `str`, énumération sans champs | le même texte que `str(x)` |
+| `%v` | comme `%s` | identique à `%s` |
+| `%%` | aucun | un `%` littéral |
+
+Entre le `%` et la lettre viennent, au choix, des drapeaux, une largeur et une précision. La valeur est alignée à droite dans la largeur ; le drapeau `-` l'aligne à gauche, `0` complète les nombres avec des zéros, `+` affiche toujours le signe et une espace précède les nombres positifs. Pour `%s`, la largeur compte des caractères UTF-8 et une précision coupe le texte (`%.3s`) :
+
+| Format | Valeur | Résultat |
+|---|---|---|
+| `%5d` | `42` | `   42` |
+| `%-5d` | `42` | `42   ` |
+| `%05d` | `42` | `00042` |
+| `%-10s` | `"taz"` | `taz       ` |
+| `%8.3f` | `3.14159` | `   3.142` |
+| `%+d` | `5` | `+5` |
+| `%.3s` | `"abcdef"` | `abc` |
+| `%03d/%d` | `7`, `120` | `007/120` |
+
+Pour la plupart des messages, l'interpolation reste le plus simple. Sortez `printf` et `format` quand il vous faut des largeurs fixes, un nombre précis de décimales ou de l'hexadécimal. Pour un tableau dont les cellules contiennent des couleurs ou des caractères non ASCII, `term.table` de [tz/term](/fr/docs/modules/term) mesure la largeur réellement affichée.

@@ -1,0 +1,100 @@
+---
+title: Editors and language server
+description: What taz lsp does, and how to use it from Zed, Neovim or Helix.
+---
+
+`taz lsp` is a [Language Server Protocol](https://microsoft.github.io/language-server-protocol/) server that talks over stdin and stdout. It is part of the `taz` binary, so there is nothing else to install, and any editor that can start an LSP server can use it.
+
+## What the server does
+
+### Diagnostics
+
+On every change and every save, the server checks the buffer the way `taz check` would and underlines the errors where they are, with their hint (`hint: ...`). An error in an imported module shows on the first line of the file, with its original location.
+
+Each check runs in a child process: if the compiler crashes on half-typed code, the server keeps running.
+
+### Completion
+
+The server offers:
+
+- keywords and snippets (`for`, `if`, `match`, `fn`...) and the builtin functions;
+- the functions, structs, enums and constants of the file, and local variables;
+- after `io.`, the public members of the imported module;
+- after `p.`, the fields and methods of the struct, from the type the checker inferred for `p`, plus the methods of lists, maps, strings and optionals;
+- after `FileType.`, the variants of the enum;
+- inside the quotes of `@imp "`, the names of the standard modules and the files of the project.
+
+When you type the name of a project file that is not imported yet, say `greet`, completion offers it too; picking it adds the line `@imp "./greet"` at the top of the file.
+
+While you type a line that does not parse yet (a lone `p.`), the server keeps the declarations and types of the last successful check, so completion keeps working.
+
+### Hover, signatures and definitions
+
+- Hovering a name shows its signature and the `//` comment above the declaration, or the type of a variable.
+- Inside the parentheses of a call, signature help shows the expected parameters.
+- Go to definition works across the files of the project.
+
+## Zed
+
+The repository has a Zed extension in `editors/zed/`. It provides syntax highlighting (including `{expr}` interpolation), bracket matching, auto-indentation, an outline (functions, methods, structs and their fields, enums and their variants), text objects, a run button on `fn main()` and the language server.
+
+### Install
+
+1. Put `taz` in a directory on the `PATH` that Zed sees (for example `~/.local/bin`).
+2. In Zed, open the command palette, run `zed: install dev extension` and select the `editors/zed` directory of the repository.
+3. Open a `.tz` file, or a file whose first line is `#!/usr/bin/env taz`. The language selector in the status bar should say "Taz".
+
+Zed compiles the Rust part of the extension to WebAssembly when it installs it, which needs Rust installed with rustup. Zed downloads the `wasm32-wasip1` target and the wasi-sdk toolchain that compiles the grammar by itself.
+
+### Use another binary
+
+```json
+// Zed settings
+{ "lsp": { "taz": { "binary": { "path": "/path/to/taz" } } } }
+```
+
+If the server does not start, `zed: open log` shows "taz not found in PATH" when Zed cannot find the binary. After rebuilding `taz`, `editor: restart language server` restarts it.
+
+### Running code
+
+The gutter button next to `fn main()` runs `taz run` on the current file. The `taz run`, `taz check` and `taz test` tasks are also available from `task: spawn`; to customize them, copy them into your project's `.zed/tasks.json`.
+
+## Neovim
+
+With Neovim 0.11 or later, a few lines in `init.lua` give you diagnostics and completion:
+
+```lua
+vim.filetype.add({ extension = { tz = 'taz' } })
+
+vim.lsp.config('taz', {
+  cmd = { 'taz', 'lsp' },
+  filetypes = { 'taz' },
+  root_markers = { 'main.tz', 'taz.toml', '.git' },
+})
+vim.lsp.enable('taz')
+```
+
+Syntax highlighting also needs the tree-sitter grammar in the `tree-sitter-taz/` directory of the repository.
+
+## Helix
+
+In `~/.config/helix/languages.toml`:
+
+```toml
+[language-server.taz]
+command = "taz"
+args = ["lsp"]
+
+[[language]]
+name = "taz"
+scope = "source.taz"
+file-types = ["tz"]
+roots = ["main.tz", "taz.toml"]
+comment-token = "//"
+indent = { tab-width = 2, unit = "  " }
+language-servers = ["taz"]
+```
+
+## Other editors
+
+Configure a language server whose command is `taz lsp`, over stdio, for `.tz` files. The server uses full text synchronization and needs no initialization options.

@@ -1,0 +1,108 @@
+---
+title: Mémoire, listes et maps
+description: Comptage de références, types valeur et types partagés, méthodes des listes et des maps.
+---
+
+## Comptage de références
+
+Taz n'a ni ramasse-miettes ni `free` à appeler. Les chaînes, les listes et les maps portent un compteur de références : le nombre de variables, de champs et de conteneurs qui pointent vers elles. Leur mémoire est libérée dès que ce compteur tombe à zéro, à un moment connu à l'avance : à la fin de l'instruction pour une valeur temporaire, à la fin du bloc pour une variable locale. Il n'y a donc pas de pause, et une boucle qui tourne longtemps ne fait pas grossir la mémoire.
+
+C'est le compilateur qui insère chaque incrément et chaque libération. `taz emit` permet de les voir dans le C généré (voir [Appeler du C](/fr/docs/guide/c-interop)).
+
+## Valeurs et types partagés
+
+Selon leur type, les données ne se comportent pas de la même façon quand on les affecte ou qu'on les passe à une fonction :
+
+| Famille | Types | Affectation et passage en argument |
+|---|---|---|
+| valeurs | `int`, `float`, `bool`, structs, enums | copie |
+| partagé immuable | `str` | partage les mêmes octets, qui ne changent jamais |
+| partagé modifiable | `[T]`, `{K: V}` | partage la même liste ou la même map |
+
+Une struct est copiée :
+
+```taz
+a = Point{x: 3.0, y: 4.0}
+b = a
+b.x = 10.0     // a.x vaut toujours 3.0
+```
+
+Une liste ou une map est partagée. Une fonction peut donc remplir la liste qu'on lui passe :
+
+```taz
+fn fill(out: [str], n: int) {
+  for (i in 0..<n) {
+    out.push("item {i}")
+  }
+}
+
+fn main() {
+  l: [str] = []
+  fill(l, 3)
+  print("{len(l)}")        // 3
+  alias = l
+  alias.push("extra")
+  print("{len(l)}")        // 4 : alias et l sont la même liste
+}
+```
+
+Pour obtenir une copie indépendante d'une liste, prenez-en une tranche complète : `copie = l.slice(0, len(l))`.
+
+Quand on copie une struct dont un champ contient une liste, la copie pointe vers la même liste. C'est ce qui permet à une struct de garder un état modifiable d'un appel de méthode à l'autre, alors que `self` est une copie.
+
+## Les cycles fuient
+
+Le comptage de références ne sait pas libérer un cycle. Une liste qui se contient elle-même, directement ou par l'intermédiaire de structs, ne sera jamais libérée. Les outils en ligne de commande construisent rarement ce genre de graphe ; si vous en avez besoin, rangez les éléments dans une liste et reliez-les par leurs indices plutôt que par des références imbriquées.
+
+## Listes
+
+`[T]` est un tableau extensible dont les accès sont vérifiés.
+
+| Opération | Effet |
+|---|---|
+| `l[i]`, `l[i] = v` | lit ou écrit l'élément `i` ; panique hors des limites |
+| `len(l)` | nombre d'éléments |
+| `l.push(v)` | ajoute à la fin |
+| `l.pop()` | retire et renvoie le dernier élément, sous forme de `T?` (`none` si la liste est vide) |
+| `l.insert(i, v)` | insère `v` à l'indice `i` |
+| `l.remove(i)` | retire l'élément d'indice `i` et le renvoie |
+| `l.clear()` | vide la liste |
+| `l.slice(a, b)` | nouvelle liste avec les éléments de `a` à `b` (exclu) |
+| `l.contains(v)` | `true` si `v` est dans la liste (listes de `int`, `float`, `bool` ou `str`) |
+
+```taz
+nums = [10, 20, 30]
+nums.insert(1, 15)          // [10, 15, 20, 30]
+first = nums.remove(0)      // 10, nums vaut [15, 20, 30]
+last = nums.pop().or(0)     // 30
+print("{nums.contains(20)}")  // true
+```
+
+## Maps
+
+`{K: V}` est une table de hachage. Les clés sont des `int`, des `str` ou des `bool`. Le parcours suit l'ordre d'insertion, ce qui rend la sortie d'un programme reproductible.
+
+| Opération | Effet |
+|---|---|
+| `m[k] = v` | ajoute ou remplace |
+| `m[k]`, `m.get(k)` | la valeur, sous forme de `V?` (`none` si la clé est absente) |
+| `m.has(k)` | `true` si la clé est présente |
+| `m.remove(k)` | retire la clé ; renvoie `true` si elle était là |
+| `m.keys()`, `m.values()` | listes des clés et des valeurs, dans l'ordre d'insertion |
+| `m.clear()` | vide la map |
+| `len(m)` | nombre d'entrées |
+
+```taz
+ages = {"ada": 36}
+ages["linus"] = 29
+if (ages.has("ada")) {
+  ages.remove("ada")
+}
+for (k, v in ages) {
+  print("{k}={v}")          // linus=29
+}
+counts: {int: str} = {}
+counts[3] = "trois"
+```
+
+Comme `m[k]` renvoie un optionnel, lisez-le avec `.or(defaut)` ou un `match` (voir [Optionnels](/fr/docs/guide/optionals)).

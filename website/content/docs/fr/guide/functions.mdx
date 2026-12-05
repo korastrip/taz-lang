@@ -1,0 +1,141 @@
+---
+title: Fonctions et génériques
+description: Déclarer des fonctions, renvoyer des valeurs, écrire des fonctions et des types génériques, et les fonctions intégrées.
+---
+
+## Déclarer une fonction
+
+Une fonction se déclare avec `fn`. Le type des paramètres est toujours écrit. Le type de retour, lui, est déduit du corps, dont la dernière expression est la valeur renvoyée :
+
+```taz
+fn carre(x: int) {
+  x * x
+}
+
+fn saluer(nom: str, fois: int) {
+  for (i in 0..<fois) {
+    io.print("bonjour {nom}")
+  }
+}
+```
+
+`carre` renvoie un `int`. `saluer` se termine par une boucle, qui n'a pas de valeur : elle ne renvoie rien (`void`).
+
+`return` permet de sortir plus tôt, avec une valeur, ou sans rien dans une fonction qui ne renvoie rien :
+
+```taz
+fn signe(n: int) -> str {
+  if (n < 0) {
+    return "négatif"
+  }
+  if (n == 0) {
+    return "nul"
+  }
+  "positif"
+}
+```
+
+## Annoter le type de retour
+
+`-> T` après les paramètres indique le type de retour. C'est facultatif, mais cela documente la fonction et le compilateur vérifie chaque `return` par rapport à ce type. Une fonction récursive en a besoin, car son type ne peut pas se déduire d'un appel à elle-même :
+
+```taz
+fn fact(n: int) -> int {
+  if (n <= 1) {
+    return 1
+  }
+  n * fact(n - 1)
+}
+```
+
+Sans `-> int`, le compilateur s'arrête sur `cannot infer the return type of recursive function 'fact'`.
+
+Les types de retour courants sont `int`, `str`, `void`, un optionnel `T?` ([Optionnels](/fr/docs/guide/optionals)) ou un résultat `T!` ([Erreurs](/fr/docs/guide/errors)). Pour `fn main()`, voir [Erreurs](/fr/docs/guide/errors#main-et-codes-de-sortie).
+
+## Les paramètres sont immuables
+
+On ne peut pas réaffecter un paramètre, ni modifier les champs d'une structure reçue en paramètre. Copiez-le dans une variable locale si vous devez le changer. En revanche, les listes et les maps sont partagées : une fonction peut remplir une liste qu'on lui passe (voir [Mémoire](/fr/docs/guide/memory)).
+
+Les fonctions ne sont pas des valeurs : impossible d'en ranger une dans une variable ou de la passer à une autre fonction. Il n'y a ni valeurs par défaut pour les paramètres, ni surcharge.
+
+## Fonctions génériques
+
+Les paramètres de type s'écrivent entre crochets après le nom. Ils sont déduits à l'appel :
+
+```taz
+fn plus_grand[T](l: [T]) -> T {
+  meilleur = l[0]
+  for (x in l) {
+    if (x > meilleur) {
+      meilleur = x
+    }
+  }
+  meilleur
+}
+
+fn main() {
+  print("{plus_grand([3, 9, 4])} {plus_grand(["b", "c", "a"])}")   // 9 c
+}
+```
+
+Chaque fonction générique est compilée une fois par type utilisé (monomorphisation) : `plus_grand` donne une fonction C pour `[int]` et une autre pour `[str]`. Aucune résolution à l'exécution, aucune valeur emballée.
+
+## Structures et énumérations génériques
+
+Les structures et les énumérations prennent des paramètres de type de la même façon. Le type s'écrit `Box[int]` quand il faut l'annoter :
+
+```taz
+struct Paire[A, B] {
+  premier: A
+  second: B
+}
+
+fn echanger[A, B](a: A, b: B) -> Paire[B, A] {
+  Paire{premier: b, second: a}
+}
+
+fn main() {
+  p = echanger(1, "un")
+  print("{p.premier} {p.second}")    // un 1
+  c: Paire[bool, int] = Paire{premier: false, second: 0}
+}
+```
+
+Les méthodes d'une structure générique utilisent directement le paramètre de type :
+
+```taz
+struct Box[T] {
+  v: T
+}
+
+fn Box.get(self) -> T {
+  self.v
+}
+```
+
+## Fonctions intégrées
+
+Ces noms sont disponibles sans aucun import :
+
+| Fonction | Rôle |
+|---|---|
+| `len(x)` | longueur d'une `str` (en octets), d'une liste ou d'une map |
+| `str(x)` | convertit un `int`, un `float`, un `bool` ou une énumération sans champs en `str` |
+| `int(x)` | convertit un `float` (tronqué ; panique s'il est hors limites ou NaN) ou un `int` |
+| `float(x)` | convertit un `int` ou un `float` en `float` |
+| `print(x)` | écrit un `int`, un `float`, un `bool`, une `str` ou une énumération sans champs, suivi d'un saut de ligne, sur stdout |
+| `assert(cond)`, `assert(cond, msg)` | panique avec `assertion failed: msg` si `cond` est faux |
+| `panic(msg)` | arrête le programme : `fichier:ligne: panic: msg`, code de sortie 101 |
+| `ok(v)`, `ok()` | un résultat réussi (`ok()` pour `void!`) |
+| `err(msg)` | un résultat en échec, avec le message `msg` |
+
+```taz
+fn main() {
+  assert(len("abc") == 3)
+  assert(1 + 1 == 2, "le calcul est faux")
+  print(str(3.0))       // 3.0
+  print(int(-2.7))      // -2
+}
+```
+
+`print` dépanne dans un petit script. Dans un outil, préférez `io.print` de [tz/io](/fr/docs/modules/io), qui fait la même chose avec une `str` et s'accompagne de `eprint`, `write` et de variantes en couleur.

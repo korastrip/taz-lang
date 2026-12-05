@@ -1,0 +1,176 @@
+---
+title: Control flow
+description: if, while, for, match, ranges and iterating over an enum.
+---
+
+Conditions of `if`, `while`, `for` and the subject of `match` are always written in parentheses, and bodies always use braces.
+
+## if and else
+
+```taz
+if (total > 100) {
+  io.print("big total")
+} else if (total > 10) {
+  io.print("medium total")
+} else {
+  io.print("small total")
+}
+```
+
+`if` is also an expression. Each branch gives the value of its last expression:
+
+```taz
+kind = if (n % 2 == 0) { "even" } else { "odd" }
+```
+
+The condition must be a `bool`. There is no truthiness: `if (count)` does not compile, write `if (count != 0)`.
+
+## while
+
+```taz
+i = 0
+while (i < 10) {
+  i += 1
+}
+```
+
+`break` leaves the innermost loop, `continue` jumps to its next iteration:
+
+```taz
+i = 0
+while (true) {
+  i += 1
+  if (i % 2 == 0) {
+    continue
+  }
+  if (i > 7) {
+    break
+  }
+  io.print("odd {i}")
+}
+```
+
+## for
+
+`for (x in ...)` walks a range, a list or a map.
+
+```taz
+for (i in 1...3) {          // 1, 2, 3
+  io.print("{i}")
+}
+for (i in 0..<len(names)) { // 0 to len - 1
+  io.print(names[i])
+}
+for (name in names) {
+  io.print(name)
+}
+for (i, name in names) {    // index and element
+  io.print("{i}: {name}")
+}
+```
+
+On a map, one variable gives the keys and two give keys and values. The order is the insertion order:
+
+```taz
+ages = {"ada": 36, "linus": 29}
+for (k in ages) {
+  io.print(k)
+}
+for (k, v in ages) {
+  io.print("{k}={v}")
+}
+```
+
+A string cannot be iterated directly. Loop over its bytes with `for (i in 0..<len(s))`, or over its characters with `string.chars(s)` from [tz/string](/en/docs/modules/string).
+
+## Ranges
+
+`a...b` is closed and includes `b`, `a..<b` is half-open and stops before `b`. A range whose start is past its end is empty: `for (i in 10...1)` does nothing. Ranges are values of type `range`, see [Variables and types](/en/docs/guide/variables#ranges-as-values).
+
+## Iterating over an enum
+
+For an enum whose variants carry no payload, `for (t in FileType)` loops over the variants in declaration order:
+
+```taz
+@imp "tz/io"
+
+enum FileType {
+  text
+  image
+  video
+}
+
+fn main() {
+  for (t in FileType) {
+    io.print(str(t))
+  }
+}
+```
+
+```text
+text
+image
+video
+```
+
+`for (i, t in FileType)` also gives the index of each variant, starting at 0:
+
+```taz
+for (i, t in FileType) {
+  io.print("{i} {t}")      // 0 text, 1 image, 2 video
+}
+```
+
+`str(t)`, `"{t}"` and `print(t)` give the name of the variant. Both iteration and conversion to text work only when no variant of the enum has fields; otherwise the compiler stops with `cannot iterate over enum 'Shape'`.
+
+## match
+
+`match` compares a value against patterns, one arm per line, and runs the first that fits. An arm is `pattern => expression` or `pattern => { block }`.
+
+```taz
+fn grade(n: int) -> str {
+  match (n) {
+    0 => "zero"
+    1...9 => "small"
+    10 | 20 | 30 => "round"
+    _ => "other"
+  }
+}
+```
+
+The patterns are:
+
+| Pattern | Matches |
+|---|---|
+| `42`, `"add"`, `true`, `-1.5` | a literal |
+| `1...9`, `0..<10` | a number in a range |
+| `a \| b` | either pattern (alternatives cannot bind names) |
+| `_` | anything |
+| `name` | anything, and binds it to `name` (on an optional: the present value) |
+| `.circle(r)`, `Shape.circle(r)` | an enum variant, binding its fields |
+| `ok(v)`, `err(e)` | the two cases of a result |
+| `none`, `some(v)` | the two cases of an optional |
+
+`match` is an expression: when every arm produces a value, the `match` has that value. Arms with a block can run several statements:
+
+```taz
+match (cmd) {
+  "add" | "new" => {
+    io.print("adding")
+    count += 1
+  }
+  "list" => show(items)
+  _ => io.eprint("unknown command {cmd}")
+}
+```
+
+Every `match` must be exhaustive. On an enum, list each variant or add `_ =>`. On open types like `int` or `str`, the compiler asks for a `_ =>` arm:
+
+```text
+script.tz:9:3: error: match is not exhaustive
+      match (n) {
+      ^~~~~
+hint: add a '_ =>' arm for the remaining values
+```
+
+Enum matching is covered in [Structs and enums](/en/docs/guide/structs-enums), results in [Errors](/en/docs/guide/errors) and optionals in [Optionals](/en/docs/guide/optionals).

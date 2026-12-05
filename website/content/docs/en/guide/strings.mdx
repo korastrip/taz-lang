@@ -1,0 +1,156 @@
+---
+title: Strings and formatting
+description: The str type, interpolation, escapes, bytes versus characters, and formatted output with printf and format.
+---
+
+## The str type
+
+`str` is an immutable UTF-8 string. Strings are reference counted: assigning one or passing it to a function does not copy the bytes, and they are freed when the last reference goes away. No function modifies a string in place; operations return a new one.
+
+A string literal uses double quotes and stays on one line. Write `\n` for a newline.
+
+## Interpolation
+
+`{expr}` inside a literal inserts the value of any expression of type `int`, `float`, `bool` or `str`, or of an enum whose variants have no fields (the variant name):
+
+```taz
+name = "Zoé"
+n = 3
+io.print("hello {name}, {n * 2} apples, {string.upper(name)}")
+// hello Zoé, 6 apples, ZOÉ
+```
+
+The expression can contain calls, strings and even an `if`:
+
+```taz
+io.print("{n} {if (n > 1) { "items" } else { "item" }}")
+```
+
+Structs, lists, optionals, results and enums with fields cannot be interpolated. Format them yourself, unwrap them first, or use `string.join` for a list of strings. Floats are written in their shortest exact form, always with a dot or an exponent: `3.0`, `0.1`, `1e+21`.
+
+## Escapes
+
+| Escape | Character |
+|---|---|
+| `\n`, `\t`, `\r` | newline, tab, carriage return |
+| `\\`, `\"` | backslash, double quote |
+| `\{`, `\}` | literal braces (no interpolation) |
+| `\0` | NUL byte |
+| `\u{XXXX}` | Unicode code point, e.g. `\u{2603}` for ☃ |
+
+```taz
+io.print("braces: \{not interpolated\}")   // braces: {not interpolated}
+```
+
+## Bytes and characters
+
+`len(s)` is the length in **bytes**, in constant time. `s[i]` returns the i-th byte as an `int`, with a bounds check. `s.slice(a, b)` returns the bytes from `a` to `b` (excluded) as a new `str`:
+
+```taz
+name = "Zoé"
+io.print("{len(name)}")          // 4: é takes two bytes
+io.print("{name[0]}")            // 90, the byte of 'Z'
+io.print(name.slice(0, 2))       // Zo
+```
+
+For characters, use [tz/string](/en/docs/modules/string): `string.count(s)` counts UTF-8 characters, `string.chars(s)` returns them as a `[str]` and `string.codes(s)` as code points.
+
+```taz
+io.print("{string.count(name)}")     // 3
+for (c in string.chars(name)) {
+  io.write("[{c}]")                  // [Z][o][é]
+}
+```
+
+## Operators
+
+`+` concatenates two strings. `==`, `!=`, `<`, `<=`, `>` and `>=` compare them byte by byte:
+
+```taz
+full = "ab" + "cd"                 // abcd
+io.print("{"apple" < "banana"}")   // true
+```
+
+To build a long string piece by piece, collect the parts in a `[str]` and call `string.join(parts, "")`, which allocates once.
+
+There is no automatic conversion: `"total: " + n` with an `int` does not compile. Use interpolation (`"total: {n}"`) or `str(n)`.
+
+## Common operations
+
+[tz/string](/en/docs/modules/string) covers everyday text work: `in`, `prefix`, `suffix`, `cutprefix`, `cutsuffix`, `find`, `split`, `lines`, `words`, `join`, `trim`, `replace`, `repeat`, `padleft`, `padright`, `upper`, `lower`, `parseint`, `parsefloat`...
+
+```taz
+@imp "tz/string"
+
+fn main() {
+  line = "  name = taz  "
+  parts = string.split(string.trim(line), "=")
+  key = string.trim(parts[0])
+  if (string.prefix(key, "na")) {
+    print(string.upper(key))         // NAME
+  }
+}
+```
+
+## Formatted output: printf and format
+
+`io.printf(fmt, args...)` prints a formatted string on stdout without adding a newline, like C's `printf`. `io.eprintf(fmt, args...)` does the same on stderr. `string.format(fmt, args...)` returns the formatted string instead of printing it:
+
+```taz
+@imp "tz/io"
+@imp "tz/string"
+
+fn main() {
+  items = ["apple", "cherry", "fig"]
+  prices = [1.5, 12.25, 0.8]
+  for (i, name in items) {
+    io.printf("%-8s %5.2f\n", name, prices[i])
+  }
+  line = string.format("%d%% done", 75)
+  io.print(line)
+}
+```
+
+```text
+apple     1.50
+cherry   12.25
+fig       0.80
+75% done
+```
+
+The format string must be a string literal. The compiler reads it and checks the number of arguments and the type of each one against its specifier, so a mismatch is a compile error, not a runtime surprise. The call is turned into an interpolation: nothing parses the format at run time.
+
+```text
+script.tz:3:21: error: %d expects an int, found float
+      io.printf("%d\n", 1.5)
+                        ^~~
+hint: convert with int(x), or use %f
+```
+
+| Specifier | Argument | Output |
+|---|---|---|
+| `%d` | `int` | decimal |
+| `%x`, `%X` | `int` | hexadecimal, lower or upper case: `255` gives `ff` or `FF` |
+| `%o` | `int` | octal: `8` gives `10` |
+| `%f` | `float` | 6 decimals by default: `3.14159` gives `3.141590` |
+| `%.2f` | `float` | 2 decimals (any precision) |
+| `%e` | `float` | exponent notation: `1234.5` gives `1.234500e+03` |
+| `%g` | `float` | the shorter of `%f` and `%e`: `0.0001` gives `0.0001` |
+| `%s` | `int`, `float`, `bool`, `str`, enum without fields | the same text as `str(x)` |
+| `%v` | same as `%s` | same as `%s` |
+| `%%` | none | a literal `%` |
+
+Between `%` and the letter come optional flags, a width and a precision. The value is right-aligned in the width; the flag `-` aligns it to the left, `0` pads numbers with zeros, `+` always prints the sign and a space puts a space in front of positive numbers. For `%s`, the width counts UTF-8 characters and a precision cuts the text (`%.3s`):
+
+| Format | Value | Output |
+|---|---|---|
+| `%5d` | `42` | `   42` |
+| `%-5d` | `42` | `42   ` |
+| `%05d` | `42` | `00042` |
+| `%-10s` | `"taz"` | `taz       ` |
+| `%8.3f` | `3.14159` | `   3.142` |
+| `%+d` | `5` | `+5` |
+| `%.3s` | `"abcdef"` | `abc` |
+| `%03d/%d` | `7`, `120` | `007/120` |
+
+Interpolation stays the simplest choice for most messages. Reach for `printf` and `format` when you need fixed widths, a number of decimals or hexadecimal output. For tables with colored or non-ASCII cells, `term.table` from [tz/term](/en/docs/modules/term) measures the width on screen.

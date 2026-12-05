@@ -1,0 +1,62 @@
+---
+title: Introduction
+description: What Taz is, what it is for, and what a program looks like.
+---
+
+Taz is a small, statically typed language for writing command-line tools. The compiler turns your program into standard C99 and hands it to the C compiler already on your machine.
+
+Day to day, you use it like a scripting language. `taz run tool.tz` compiles the file if it changed and runs it. The binary is cached, so the second run starts in a few milliseconds. When the tool is ready, `taz build tool.tz -o tool` gives you a native executable of a few dozen kilobytes that needs nothing but the C library.
+
+## A first look
+
+```taz
+@imp "tz/io"
+
+fn carre(x: int) {
+  x * x
+}
+
+fn main() {
+  total = 0
+  for (i in 1...10) {
+    total += carre(i)
+  }
+  io.print("gros total : {total}")
+}
+```
+
+No semicolons and no return type to write: `carre` returns an `int` because `x * x` is one. `total` is declared by its first assignment. `1...10` is a closed range, and `{total}` puts the value into the string.
+
+This is the C that `taz emit` writes for `carre`, overflow check included:
+
+```c
+/* reference.tz:3 */
+static int64_t carre(int64_t x) {
+    return tz_mul_i64(x, x, "reference.tz", 4);
+}
+```
+
+## Why Taz
+
+A small tool written in shell is quick to start and painful once it needs flags, error handling and structured data. The same tool in C gives a small binary, but you write everything by hand and any overflow is undefined behavior. Taz sits between the two.
+
+- **A short language.** Braces, `fn`, `struct`, `enum` with payloads, `match`, generics. The grammar fits on a page.
+- **Types that catch the usual mistakes.** A function that can fail returns `T!`, and `try` passes the error to the caller. A value that may be missing is a `T?`; there are no null pointers. There is no implicit conversion between `int` and `float`.
+- **Runtime checks.** Integer overflow, division by zero and out-of-bounds indexes stop the program with the file and line: `script.tz:12: panic: integer overflow`.
+- **A standard library built for the command line.** `tz/cli` parses flags and subcommands and writes the help, `tz/color` and `tz/term` handle the terminal, and `tz/fs`, `tz/os`, `tz/json`, `tz/http` and `tz/sqlite` cover the rest.
+- **C you can read.** One `.c` and one `.h` per module, variable names kept, a `/* file.tz:line */` comment before every function. The generated C compiles without a single warning under `-Wall -Wextra -Wpedantic -Wconversion`.
+
+Memory is managed by reference counting: strings, lists and maps are freed as soon as the last reference goes away. There is no garbage collector.
+
+## What Taz does not do
+
+Taz targets command-line tools. There is no HTTP server, no concurrency and no functions as values. Reference cycles are not collected: a list that contains itself leaks.
+
+## Next steps
+
+<Cards>
+  <Card title="Installation" href="/en/docs/installation" description="Build taz and put it on your PATH." />
+  <Card title="First program" href="/en/docs/first-program" description="The five-minute tour of the language." />
+  <Card title="Language guide" href="/en/docs/guide/variables" description="Variables, types, control flow, errors, memory." />
+  <Card title="Standard modules" href="/en/docs/modules" description="io, fs, string, cli, json, http and the rest." />
+</Cards>

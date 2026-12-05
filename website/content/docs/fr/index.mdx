@@ -1,0 +1,62 @@
+---
+title: Introduction
+description: Ce qu'est Taz, à quoi il sert et à quoi ressemble un programme.
+---
+
+Taz est un petit langage à typage statique conçu pour écrire des outils en ligne de commande. Le compilateur produit du C99 standard, puis appelle le compilateur C de votre machine.
+
+Au quotidien, on s'en sert comme d'un langage de script. `taz run outil.tz` compile le fichier s'il a changé et le lance ; le binaire est mis en cache, si bien que la deuxième exécution démarre en quelques millisecondes. Quand l'outil est prêt, `taz build outil.tz -o outil` produit un exécutable natif de quelques dizaines de kilo-octets qui n'a besoin de rien d'autre que la bibliothèque C.
+
+## Un premier aperçu
+
+```taz
+@imp "tz/io"
+
+fn carre(x: int) {
+  x * x
+}
+
+fn main() {
+  total = 0
+  for (i in 1...10) {
+    total += carre(i)
+  }
+  io.print("gros total : {total}")
+}
+```
+
+Pas de point-virgule, pas de type de retour à écrire : `carre` renvoie un `int` parce que `x * x` en est un. La variable `total` est déclarée par sa première affectation. `1...10` est un intervalle fermé, `{total}` insère la valeur dans la chaîne.
+
+Voici le C que produit `taz emit` pour `carre`, contrôle de débordement compris :
+
+```c
+/* reference.tz:3 */
+static int64_t carre(int64_t x) {
+    return tz_mul_i64(x, x, "reference.tz", 4);
+}
+```
+
+## Pourquoi Taz
+
+Écrire un petit outil en shell va vite, jusqu'au jour où il faut gérer des options, des erreurs et des données structurées. Le faire en C donne un binaire léger, mais il faut tout écrire à la main et le moindre débordement devient un comportement indéfini. Taz se place entre les deux.
+
+- **Un langage court.** Des blocs entre accolades, des fonctions `fn`, des `struct`, des `enum` avec données, `match`, des génériques. La grammaire tient en une page.
+- **Des types qui attrapent les erreurs courantes.** Une fonction qui peut échouer renvoie `T!` ; `try` remonte l'erreur à l'appelant. Une valeur qui peut manquer est un `T?` ; il n'existe pas de pointeur nul. Aucune conversion implicite entre `int` et `float`.
+- **Des vérifications à l'exécution.** Un débordement d'entier, une division par zéro ou un index hors limites arrêtent le programme avec le fichier et la ligne : `script.tz:12: panic: integer overflow`.
+- **Une bibliothèque standard pensée pour la ligne de commande.** `tz/cli` analyse les options et les sous-commandes et génère l'aide, `tz/color` et `tz/term` s'occupent de l'affichage, `tz/fs`, `tz/os`, `tz/json`, `tz/http` et `tz/sqlite` couvrent le reste.
+- **Du C que l'on peut lire.** Un fichier `.c` et un `.h` par module, les noms de variables conservés, un commentaire `/* fichier.tz:ligne */` devant chaque fonction. Le C généré compile sans un seul avertissement avec `-Wall -Wextra -Wpedantic -Wconversion`.
+
+La mémoire est gérée par comptage de références : chaînes, listes et maps sont libérées dès que la dernière référence disparaît. Il n'y a pas de ramasse-miettes.
+
+## Ce que Taz ne fait pas
+
+Taz vise les outils en ligne de commande. Il n'y a pas de serveur HTTP, pas de concurrence, pas de fonctions comme valeurs. Les cycles de références ne sont pas collectés : une liste qui se contient elle-même fuit.
+
+## Pour continuer
+
+<Cards>
+  <Card title="Installation" href="/fr/docs/installation" description="Compiler taz et le mettre dans le PATH." />
+  <Card title="Premier programme" href="/fr/docs/first-program" description="Le tour du langage en cinq minutes." />
+  <Card title="Guide du langage" href="/fr/docs/guide/variables" description="Variables, types, contrôle, erreurs, mémoire." />
+  <Card title="Modules standard" href="/fr/docs/modules" description="io, fs, string, cli, json, http et les autres." />
+</Cards>

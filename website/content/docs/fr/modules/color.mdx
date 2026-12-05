@@ -1,0 +1,150 @@
+---
+title: tz/color
+description: Couleurs et styles de texte pour le terminal, renvoyés sous forme de chaînes ordinaires.
+---
+
+`tz/color` ajoute des couleurs et des styles (séquences d'échappement ANSI) à du texte. Chaque fonction renvoie une `str` : le résultat s'utilise partout où une chaîne est acceptée, dans une interpolation, un `io.print` ou une cellule de tableau.
+
+```taz
+@imp "tz/color"
+```
+
+```taz
+io.print("état : {color.green("ok")}, {color.bold(color.red("2 échecs"))}")
+io.print(color.style(" ÉCHEC ", "bold white on red"))
+io.printc("terminé", "green")    // la même chose via tz/io
+```
+
+## Quand les couleurs sont écrites
+
+Les couleurs n'apparaissent que si le flux est un terminal et que `TERM` ne vaut pas `dumb`. Une sortie redirigée vers un fichier ou envoyée dans un tube reste du texte brut : `grep` et les fichiers de log ne voient aucun code d'échappement.
+
+Deux variables d'environnement passent outre la détection, selon la convention de [no-color.org](https://no-color.org) :
+
+- `NO_COLOR` (non vide) désactive les couleurs ;
+- `FORCE_COLOR` ou `CLICOLOR_FORCE` les active, même dans un tube. La valeur `0` les désactive.
+
+Sous Windows, le mode ANSI de la console est activé à la première couleur utilisée. Une chaîne colorée placée dans une autre rend la couleur extérieure une fois terminée.
+
+## Raccourcis
+
+### Couleurs du texte
+
+```taz
+pub fn black(s: str) -> str
+pub fn red(s: str) -> str
+pub fn green(s: str) -> str
+pub fn yellow(s: str) -> str
+pub fn blue(s: str) -> str
+pub fn magenta(s: str) -> str
+pub fn cyan(s: str) -> str
+pub fn white(s: str) -> str
+pub fn gray(s: str) -> str
+```
+
+`s` dans cette couleur, pour stdout.
+
+```taz
+io.print("{color.yellow("attention")} : 3 fichiers ignorés")
+```
+
+### Styles de texte
+
+```taz
+pub fn bold(s: str) -> str
+pub fn dim(s: str) -> str
+pub fn italic(s: str) -> str
+pub fn underline(s: str) -> str
+pub fn inverse(s: str) -> str
+pub fn strike(s: str) -> str
+```
+
+`s` avec ce style, pour stdout. Styles et couleurs s'imbriquent.
+
+```taz
+io.print(color.bold(color.cyan("Taz")))
+```
+
+## Toutes les combinaisons
+
+### style
+
+```taz
+pub fn style(s: str, spec: str) -> str
+```
+
+Applique un style décrit par une liste de mots, pour stdout :
+
+- attributs : `bold dim italic underline blink inverse hidden strike` ;
+- couleurs : `black red green yellow blue magenta cyan white gray`, de `bright-red` à `bright-white`, ou `#rrggbb` en 24 bits ;
+- fond : `on` suivi d'une couleur, comme `white on red` ou `on #202020`.
+
+Un mot inconnu est une erreur de programmation et provoque une panique.
+
+```taz
+io.print(color.style(" OK ", "bold black on green"))
+io.print(color.style("Taz", "bold #ff6b2c"))
+```
+
+### rgb
+
+```taz
+pub fn rgb(s: str, r: int, g: int, b: int) -> str
+```
+
+Couleur de texte en 24 bits. Chaque composante est ramenée entre 0 et 255.
+
+```taz
+io.print(color.rgb("orange", 255, 107, 44))
+```
+
+### paint
+
+```taz
+pub fn paint(s: str, spec: str, stream: int) -> str
+```
+
+Comme `style`, pour un flux donné : 1 pour stdout, 2 pour stderr. À utiliser pour le texte écrit sur stderr, afin que les couleurs suivent la détection de terminal de stderr et non celle de stdout.
+
+```taz
+io.eprint(color.paint("erreur : disque plein", "bold red", 2))
+```
+
+### enabled
+
+```taz
+pub extern fn enabled(stream: int) -> bool
+```
+
+Vrai si les couleurs sont écrites sur le flux 1 (stdout) ou 2 (stderr).
+
+```taz
+barre = if (color.enabled(1)) { color.green("■") } else { "#" }
+```
+
+## Mesurer du texte coloré
+
+### strip
+
+```taz
+pub fn strip(s: str) -> str
+```
+
+Retire toutes les séquences d'échappement ANSI de `s`.
+
+```taz
+try fs.write("rapport.txt", color.strip(rapport))
+```
+
+### width
+
+```taz
+pub fn width(s: str) -> int
+```
+
+Nombre de caractères de `s` une fois les séquences d'échappement retirées. C'est la mesure à prendre pour aligner du texte coloré, car `len` compte aussi les octets des codes d'échappement.
+
+```taz
+s = color.red("abc")
+io.print("{color.width(s)}")    // 3
+```

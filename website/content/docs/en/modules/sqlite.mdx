@@ -1,0 +1,224 @@
+---
+title: tz/sqlite
+description: SQLite databases, with parameters, materialized rows and automatic cleanup.
+---
+
+`tz/sqlite` wraps the SQLite C library. It is the reference example of a Taz wrapper around C: pointers never reach Taz code, handles are freed automatically, and SQLite error codes become `T!` results whose message reads `sqlite: <SQLite message>`.
+
+```taz
+@imp "tz/sqlite"
+```
+
+`taz` links with `-lsqlite3` when the module is imported. The SQLite library and its headers must be installed (`apt install libsqlite3-dev` on Debian or Ubuntu; macOS ships them).
+
+```taz
+@imp "tz/io"
+@imp "tz/sqlite"
+
+fn main() -> void! {
+  db = try sqlite.open("app.db")
+  try db.exec("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, name TEXT)")
+  try db.execwith("INSERT INTO users (name) VALUES (?)", [sqlite.Value.text("ada")])
+  for (row in try db.query("SELECT id, name FROM users")) {
+    io.print("{row.int("id")}: {row.str("name")}")
+  }
+}
+```
+
+A query returns all its rows at once (`[Row]`), so no statement stays open behind your back. The database closes when the last reference to it goes away.
+
+## Types
+
+### Db
+
+```taz
+pub extern type Db
+```
+
+An open database. It is an opaque handle implemented in C; you only use it through its methods.
+
+```taz
+db = try sqlite.open(":memory:")
+```
+
+### Value
+
+```taz
+pub enum Value {
+  null
+  int(v: int)
+  float(v: float)
+  text(v: str)
+  blob(v: str)
+}
+```
+
+A SQLite value, used for `?` parameters and for the cells of a row.
+
+```taz
+args = [sqlite.Value.text("ada"), sqlite.Value.float(9.5), sqlite.Value.null]
+```
+
+### Row
+
+```taz
+pub struct Row {
+  cols: [str]
+  vals: [Value]
+}
+```
+
+One result row: the column names and the values, in the same order. All rows of a query share the same `cols` list.
+
+```taz
+io.print(string.join(row.cols, ", "))
+```
+
+## Opening and running SQL
+
+### open
+
+```taz
+pub fn open(path: str) -> Db!
+```
+
+Opens a database file, creating it if needed. `":memory:"` gives a database that lives in memory.
+
+```taz
+db = try sqlite.open("notes.db")
+```
+
+### Db.exec
+
+```taz
+pub fn Db.exec(self, sql: str) -> void!
+```
+
+Runs one or more SQL statements without parameters.
+
+```taz
+try db.exec("CREATE TABLE notes (id INTEGER PRIMARY KEY, text TEXT); CREATE INDEX i ON notes(text)")
+```
+
+### Db.execwith
+
+```taz
+pub fn Db.execwith(self, sql: str, args: [Value]) -> int!
+```
+
+Runs one statement with `?` parameters and returns the number of rows it changed.
+
+```taz
+n = try db.execwith("DELETE FROM notes WHERE id = ?", [sqlite.Value.int(3)])
+```
+
+### Db.query
+
+```taz
+pub fn Db.query(self, sql: str) -> [Row]!
+```
+
+Runs one statement and returns all its rows.
+
+```taz
+rows = try db.query("SELECT text FROM notes ORDER BY id")
+```
+
+### Db.querywith
+
+```taz
+pub fn Db.querywith(self, sql: str, args: [Value]) -> [Row]!
+```
+
+Same as `query`, with `?` parameters.
+
+```taz
+rows = try db.querywith("SELECT name FROM users WHERE score > ?", [sqlite.Value.float(8.0)])
+```
+
+### Db.lastid, Db.changes
+
+```taz
+pub fn Db.lastid(self) -> int
+pub fn Db.changes(self) -> int
+```
+
+The rowid of the last inserted row, and the number of rows changed by the last statement.
+
+```taz
+try db.execwith("INSERT INTO notes (text) VALUES (?)", [sqlite.Value.text("hi")])
+io.print("new note {db.lastid()}")
+```
+
+## Reading rows
+
+A column name that does not exist in the row panics with `sqlite: no column named 'x'`.
+
+### Row.get
+
+```taz
+pub fn Row.get(self, col: str) -> Value
+```
+
+The raw value of a column.
+
+```taz
+match (row.get("name")) {
+  .text(s) => io.print(s)
+  .null => io.print("(null)")
+  _ => io.print("not text")
+}
+```
+
+### Row.str
+
+```taz
+pub fn Row.str(self, col: str) -> str
+```
+
+The column as text. Numbers are formatted, NULL gives `""`.
+
+```taz
+io.print(row.str("name"))
+```
+
+### Row.int, Row.float
+
+```taz
+pub fn Row.int(self, col: str) -> int
+pub fn Row.float(self, col: str) -> float
+```
+
+The column as a number. `int` truncates floats; NULL and text that is not a number give 0.
+
+```taz
+total += row.int("count")
+avg = row.float("score")
+```
+
+### Row.isnull
+
+```taz
+pub fn Row.isnull(self, col: str) -> bool
+```
+
+True when the column is NULL.
+
+```taz
+if (row.isnull("email")) {
+  io.print("no email")
+}
+```
+
+## Errors
+
+Every fallible call returns a result, so `try` passes errors up and `match` handles them in place:
+
+```taz
+match (db.exec("SELECT * FROM missing")) {
+  ok(_) => io.print("ok")
+  err(e) => io.print(e)   // sqlite: no such table: missing
+}
+```
+
+[Calling C](/en/docs/guide/c-interop) explains how this kind of wrapper is written.

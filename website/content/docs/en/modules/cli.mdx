@@ -1,0 +1,579 @@
+---
+title: tz/cli
+description: Command-line parsing with typed flags, positional arguments, subcommands, generated help and shell completion.
+---
+
+`tz/cli` parses command-line arguments: typed flags, positional arguments, nested subcommands, a generated `--help`, `--version`, shell completion scripts, and errors with "did you mean" suggestions. It is written in Taz on top of [tz/os](/en/docs/modules/os), [tz/io](/en/docs/modules/io) and [tz/string](/en/docs/modules/string).
+
+```taz
+@imp "tz/cli"
+```
+
+```taz
+@imp "tz/cli"
+@imp "tz/io"
+
+fn main() {
+  app = cli.app("greet", "Say hello")
+  app.str("name", "n", "world", "Who to greet")
+  app.int("times", "t", 1, "How many times")
+  app.bool("shout", "s", "Print in capitals")
+  m = app.run()
+  for (i in 0..<m.int("times")) {
+    io.print("hello {m.str("name")}")
+  }
+}
+```
+
+```sh
+taz run greet.tz -n ada --times 2
+```
+
+## Types
+
+### App
+
+```taz
+pub struct App {
+  name: str
+  path: str
+  about: str
+  flags: [Flag]
+  args: [Arg]
+  subs: [App]
+  up: [[Flag]]
+  meta: {str: str}
+}
+```
+
+A command and its definitions. An `App` only holds lists and maps, which are shared, so a copy of an `App` still defines flags on the same command. Definition methods **panic** on programmer errors (duplicate name, bad short alias, required positional after an optional one...), since those are bugs, not user input.
+
+```taz
+app = cli.app("todo", "A tiny todo manager")
+```
+
+### Matches
+
+```taz
+pub struct Matches {
+  name: str
+  help: str
+  app: App
+  vals: {str: [str]}
+  subs: [Matches]
+}
+```
+
+The result of parsing one command level. `name` is the command name, `help` is non-empty only when help or version text was requested, and `app` is the `App` of that level. Read values with the `Matches` methods below rather than through `vals`. Reading a name that was never defined, or with the wrong type, panics.
+
+```taz
+m = app.run()
+io.print(m.name)
+```
+
+### Kind, Flag, Arg
+
+```taz
+pub enum Kind {
+  text
+  whole
+  real
+  toggle
+  many
+}
+
+pub struct Flag {
+  name: str
+  short: str
+  kind: Kind
+  def: str
+  showdef: bool
+  help: str
+  need: bool
+  env: str
+}
+
+pub struct Arg {
+  name: str
+  help: str
+  need: bool
+  rest: bool
+}
+```
+
+The stored form of a flag definition and of a positional argument. They are public because `App` contains them, but you create them through the `App` methods, never by hand.
+
+## Defining a command
+
+### app
+
+```taz
+pub fn app(name: str, about: str) -> App
+```
+
+Creates the root command. `about` is the first line of the help.
+
+```taz
+app = cli.app("gat", "A tiny git-like tool")
+```
+
+### App.str, App.int, App.float
+
+```taz
+pub fn App.str(self, name: str, short: str, def: str, help: str)
+pub fn App.int(self, name: str, short: str, def: int, help: str)
+pub fn App.float(self, name: str, short: str, def: float, help: str)
+```
+
+A string, integer or float flag with a default value. `short` is a one-character alias, or `""` for none. Integer and float values are checked at parse time.
+
+```taz
+app.str("file", "f", "todo.txt", "Todo file")
+app.int("max", "n", 10, "Number of entries")
+app.float("ratio", "", 0.5, "Sampling ratio")
+```
+
+### App.bool
+
+```taz
+pub fn App.bool(self, name: str, short: str, help: str)
+```
+
+A bool flag, false by default.
+
+```taz
+app.bool("verbose", "v", "Print more")
+```
+
+### App.list
+
+```taz
+pub fn App.list(self, name: str, short: str, help: str)
+```
+
+A repeatable string flag that collects every value given (`-I a -I b --include=c`). Its default is `[]`.
+
+```taz
+app.list("tag", "t", "Only these tags")
+```
+
+### App.require
+
+```taz
+pub fn App.require(self, name: str)
+```
+
+Makes a flag, or the `rest` positional, mandatory.
+
+```taz
+commit.str("message", "m", "", "Commit message")
+commit.require("message")
+```
+
+### App.arg, App.optarg, App.rest
+
+```taz
+pub fn App.arg(self, name: str, help: str)
+pub fn App.optarg(self, name: str, help: str)
+pub fn App.rest(self, name: str, help: str)
+```
+
+Positional arguments. `arg` is required, `optarg` is optional and must come after the required ones, `rest` takes all remaining positionals (zero or more, one or more with `require`) and must be last. Flags and positionals share one namespace per command.
+
+```taz
+add.arg("name", "Remote name")
+add.optarg("url", "Remote URL")
+log.rest("paths", "Limit to these paths")
+```
+
+### App.sub
+
+```taz
+pub fn App.sub(self, name: str, about: str) -> App
+```
+
+A subcommand. It is itself an `App`, with its own flags, arguments and subcommands. A command that has subcommands cannot have positionals.
+
+```taz
+remote = app.sub("remote", "Manage remotes")
+add = remote.sub("add", "Add a remote")
+```
+
+### App.version
+
+```taz
+pub fn App.version(self, v: str)
+```
+
+Enables `--version`, which prints `name version`. The version is shared by all subcommands.
+
+```taz
+app.version("0.1.0")
+```
+
+### App.env
+
+```taz
+pub fn App.env(self, name: str, var: str)
+```
+
+The flag also reads the environment variable `var` when it is not on the command line. A list flag splits the variable on commas. The help shows `(env: VAR)`.
+
+```taz
+app.str("token", "t", "", "API token")
+app.env("token", "GAT_TOKEN")
+```
+
+### App.configfile, configdir
+
+```taz
+pub fn App.configfile(self, path: str)
+pub fn configdir(name: str) -> str
+```
+
+`configfile` reads default flag values from a config file when it exists. `configdir` returns the usual place for it: `$XDG_CONFIG_HOME/name`, `%APPDATA%\name` on Windows, otherwise `~/.config/name`.
+
+```taz
+app.configfile(fs.join(cli.configdir("gat"), "config.toml"))
+```
+
+## Parsing
+
+### App.run, App.runwith
+
+```taz
+pub fn App.run(self) -> Matches
+pub fn App.runwith(self, args: [str]) -> Matches
+```
+
+`run` parses `os.args()`; `runwith` parses the list you give it. On `--help` or `--version`, they print the text to stdout and exit with 0. On a parse error, they print `error: <message>`, the usage line and a `--help` hint to stderr, and exit with 2.
+
+```taz
+m = app.run()
+```
+
+### App.parse
+
+```taz
+pub fn App.parse(self, args: [str]) -> Matches!
+```
+
+Pure parsing: never prints, never exits. Errors come back as `err(message)`. For `--help` and `--version`, it returns matches whose `help` field holds the text to print. Useful in tests.
+
+```taz
+match (app.parse(["add", "x", "--prio", "abc"])) {
+  ok(m) => io.print(m.help)
+  err(e) => io.print(e)   // invalid value "abc" for --prio: expected an integer
+}
+```
+
+### App.fail
+
+```taz
+pub fn App.fail(self, msg: str)
+```
+
+Prints `error: msg`, the usage line and a `--help` hint to stderr, then exits with 2. Use it for your own validation errors.
+
+```taz
+if (m.int("max") < 1) {
+  app.fail("--max must be at least 1")
+}
+```
+
+### App.help, App.usage
+
+```taz
+pub fn App.help(self) -> str
+pub fn App.usage(self) -> str
+```
+
+The generated help text, and the one-line usage.
+
+```taz
+io.print(app.usage())   // Usage: todo [options] <command>
+```
+
+## Reading results
+
+### Matches.str, Matches.int, Matches.float, Matches.bool
+
+```taz
+pub fn Matches.str(self, name: str) -> str
+pub fn Matches.int(self, name: str) -> int
+pub fn Matches.float(self, name: str) -> float
+pub fn Matches.bool(self, name: str) -> bool
+```
+
+The value of a flag, or its default.
+
+```taz
+for (i in 0..<m.int("times")) {
+  io.print("hello {m.str("name")}")
+}
+```
+
+### Matches.list
+
+```taz
+pub fn Matches.list(self, name: str) -> [str]
+```
+
+Every value of a `list` flag, or the values of the `rest` positional.
+
+```taz
+for (p in s.list("paths")) {
+  io.print(p)
+}
+```
+
+### Matches.pos
+
+```taz
+pub fn Matches.pos(self, name: str) -> str
+```
+
+The value of a positional argument, `""` when an optional one is absent.
+
+```taz
+io.print("remote {r.pos("name")} -> {r.pos("url")}")
+```
+
+### Matches.has
+
+```taz
+pub fn Matches.has(self, name: str) -> bool
+```
+
+True if the flag or positional was given, on the command line, through its environment variable or in the config file.
+
+```taz
+if (m.has("ratio")) {
+  io.print("ratio set explicitly")
+}
+```
+
+### Matches.cmd, Matches.sub
+
+```taz
+pub fn Matches.cmd(self) -> str
+pub fn Matches.sub(self) -> Matches
+```
+
+`cmd` is the name of the subcommand that was invoked (`""` if none). `sub` returns its `Matches`, and panics if there is none.
+
+```taz
+match (m.cmd()) {
+  "add" => io.print("adding {m.sub().pos("text")}")
+  _ => io.print("listing")
+}
+```
+
+### Matches.fail
+
+```taz
+pub fn Matches.fail(self, msg: str)
+```
+
+Same as `App.fail`, with the usage of this (sub)command.
+
+```taz
+s = m.sub()
+if (s.int("prio") > 5) {
+  s.fail("--prio must be between 1 and 5")
+}
+```
+
+## Flag spellings
+
+Each of these sets the flag `title` to `hey`:
+
+```text
+-title=hey   -title hey   --title=hey   --title hey   -t hey   -t=hey
+```
+
+| Rule | Detail |
+|---|---|
+| One or two dashes | A long name works after `-` or `--`. A short alias works after `-` only. |
+| Value | After `=` or as the next argument. The next argument is always taken, even if it starts with `-`, so `--count -3` works. |
+| Bool flags | Presence means true: `--verbose`, `-v`. `=true`, `=false`, `=1`, `=0` in any case. `--no-verbose` sets false. A bool flag never takes the next argument. |
+| Repeated flags | A `list` flag collects every value. Any other flag given twice keeps the last value. |
+| Short clusters | `-vx` is `-v -x` when both are bool shorts. The last letter may take the next argument: `-vo out.txt`. No attached values: `-n5` is an unknown flag, write `-n 5` or `-n=5`. A long name wins over a cluster. |
+| `--` | Ends flag parsing; everything after it is positional. |
+| `-` | A lone dash is a positional (by convention, stdin). |
+| Order | Flags and positionals can be mixed: `todo add "buy milk" --prio 2`. |
+
+Quotes are never stripped by `tz/cli`: the shell already did it. `-h`, `-help` and `--help` print the help of the command they appear in. `help`, `version`, `completion` and the short `h` are reserved names: defining them panics.
+
+## Subcommands
+
+When a command has subcommands, its first positional must be a subcommand name, and giving none is the error `missing command`. Subcommands nest to any depth: `app remote add --name x url`.
+
+Flags of a parent are global to its subcommands. They can come before or after the subcommand name (`todo --file t.txt add x` and `todo add x --file t.txt` are the same), and their values are stored in the parent's matches: read `m.str("file")`, not `m.sub().str("file")`. A subcommand's own flags must come after its name.
+
+## Environment and config file
+
+A flag missing from the command line takes its value from its environment variable (`App.env`), then from the config file (`App.configfile`), then its default. The config file is a small subset of TOML: `name = value` lines with `"strings"` (escapes `\"`, `\\`, `\n`, `\t`), numbers, `true`/`false`, `["lists", "of strings"]` for list flags, `# comments`, and `[sub]` or `[sub.subsub]` sections for the flags of subcommands.
+
+```toml
+token = "abc123"
+verbose = true
+tag = ["prod", "eu"]
+
+[deploy]
+region = "us"
+```
+
+A missing file is ignored. An unknown name, a bad value or a syntax error is a parse error that names the file and the line.
+
+## Shell completion
+
+`--completion bash|zsh|fish`, given before any subcommand, prints a completion script. It completes subcommand names (nested ones included), the flags of the current command and of its parents, and falls back to file names.
+
+```sh
+gat --completion bash > /etc/bash_completion.d/gat
+gat --completion zsh  > ~/.zsh/_gat
+gat --completion fish > ~/.config/fish/completions/gat.fish
+```
+
+## Help
+
+The help is generated from the definitions, with one aligned column for all sections:
+
+```text
+A tiny todo manager
+
+Usage: todo [options] <command>
+
+Commands:
+  add                Add a task
+  list               List tasks
+  done               Mark tasks as done
+
+Options:
+  -f, --file <str>   Todo file (default: todo.txt)
+  -v, --verbose      Print more
+  -h, --help         Show this help
+      --version      Show the version
+```
+
+A subcommand's help shows its arguments, its options, then a `Global options:` section with the flags inherited from its parents. Entries can end with `(required)`, `(repeatable)`, `(env: VAR)` and `(default: x)`; defaults are shown only when they are not empty or zero.
+
+## Errors
+
+| Message | When |
+|---|---|
+| `unknown flag --titel (did you mean --title?)` | no such flag; the suggestion is the closest long name within edit distance 2 |
+| `flag --title needs a value` | a value flag at the end of the arguments |
+| `invalid value "abc" for --count: expected an integer` | also `expected a number` (float) and `expected true or false` (bool) |
+| `flag --no-verbose does not take a value` | `--no-x=...` |
+| `missing required flag --title` | checked after parsing, root first |
+| `missing argument <file>` | a required positional is absent |
+| `unexpected argument "x"` | more positionals than defined |
+| `unknown command "ad" (did you mean "add"?)` | first positional of a command with subcommands |
+| `missing command` | a command with subcommands was given none |
+
+```text
+$ gat comit
+error: unknown command "comit" (did you mean "commit"?)
+Usage: gat [options] <command>
+Run 'gat --help' for more information.
+```
+
+## JSON output and exit codes
+
+A `--json` flag is an ordinary bool flag; [json.print](/en/docs/modules/json) prints a JSON value indented on stdout:
+
+```taz
+app.bool("json", "", "Print JSON instead of text")
+m = app.run()
+if (m.bool("json")) {
+  json.print(json.frommap(stats))
+} else {
+  io.print(term.table(["NAME", "COUNT"], rows))
+}
+```
+
+| Code | When |
+|---|---|
+| 0 | success (`main` returned, or `main() -> int` returned 0) |
+| 1 | `main() -> void!` returned an error, printed as `error: <message>` |
+| 2 | usage error: `run()` could not parse the arguments, or `fail(msg)` was called |
+| 101 | panic: a bug such as an overflow, an index out of bounds, `unwrap` of `none` |
+| 130 | by convention after Ctrl-C (`os.catchinterrupt()`, then `os.exit(130)`) |
+
+`main() -> int` returns its own code, truncated to 0..255.
+
+## Publishing a tool
+
+`taz build tool.tz -o tool` produces a native binary of a few dozen kilobytes that only needs the C library (plus libcurl or SQLite if you use [tz/http](/en/docs/modules/http) or [tz/sqlite](/en/docs/modules/sqlite)). On Linux, `taz build --static` links everything in, so the binary runs on any distribution. `taz build` targets the machine it runs on: build each platform on that platform.
+
+The Taz repository has a reusable GitHub workflow that builds for macOS (arm64, x86-64), Linux (x86-64, arm64, static) and Windows (x86-64), and attaches the binaries to a GitHub release when you push a tag:
+
+```yaml
+# .github/workflows/release.yml in your tool's repository
+on:
+  push:
+    tags: ["v*"]
+jobs:
+  release:
+    uses: korastrip/taz-lang/.github/workflows/release-cli.yml@main
+    with:
+      entry: mytool.tz
+      name: mytool
+    permissions:
+      contents: write
+```
+
+## Example: a small git-like tool
+
+```taz
+@imp "tz/cli"
+@imp "tz/io"
+
+fn main() {
+  app = cli.app("gat", "A tiny git-like tool")
+  app.version("0.1.0")
+  app.bool("verbose", "v", "Print more")
+  app.str("dir", "C", ".", "Run as if started in this directory")
+
+  commit = app.sub("commit", "Record changes")
+  commit.str("message", "m", "", "Commit message")
+  commit.require("message")
+  commit.bool("all", "a", "Stage modified files first")
+
+  remote = app.sub("remote", "Manage remotes")
+  add = remote.sub("add", "Add a remote")
+  add.str("branch", "b", "main", "Branch to track")
+  add.arg("name", "Remote name")
+  add.arg("url", "Remote URL")
+  remote.sub("list", "List remotes")
+
+  log = app.sub("log", "Show history")
+  log.int("max", "n", 10, "Number of entries")
+  log.list("author", "", "Only these authors")
+  log.rest("paths", "Limit to these paths")
+
+  m = app.run()
+  s = m.sub()
+  match (s.name) {
+    "commit" => io.print("commit -m {s.str("message")} all={s.bool("all")}")
+    "remote" => {
+      r = s.sub()
+      match (r.name) {
+        "add" => io.print("remote {r.pos("name")} -> {r.pos("url")} ({r.str("branch")})")
+        _ => io.print("origin")
+      }
+    }
+    _ => io.print("log -n {s.int("max")} {len(s.list("paths"))} paths")
+  }
+}
+```
+
+```sh
+gat -v remote add --branch dev origin https://example.com/x.git
+gat commit -am "fix"        # cluster: -a, then -m takes "fix"
+gat log -n 3 -- -weird-path
+```
+
+A complete tool is in `examples/cli_todo.tz` in the repository.

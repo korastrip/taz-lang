@@ -1,0 +1,187 @@
+---
+title: Premier programme
+description: Le tour du langage en cinq minutes, d'un bonjour à un binaire natif.
+---
+
+## Bonjour
+
+Créez `hello.tz` :
+
+```taz
+@imp "tz/io"
+
+fn main() {
+  io.print("bonjour")
+}
+```
+
+```sh
+taz run hello.tz
+```
+
+`@imp "tz/io"` importe le module standard `io`, dont les membres s'utilisent avec le préfixe `io.`. Le programme commence par `fn main()`.
+
+`taz run` compile le fichier, met le binaire en cache, puis le lance. Tant que la source ne change pas, les exécutions suivantes réutilisent ce binaire.
+
+## Le tour en cinq minutes
+
+Enregistrez ce programme sous `tour.tz`, puis lancez `taz run tour.tz`.
+
+```taz
+@imp "tz/io"
+@imp "tz/string"
+
+struct Point {
+  x: float
+  y: float
+}
+
+fn Point.norm(self) -> float {
+  self.x * self.x + self.y * self.y
+}
+
+enum Shape {
+  circle(r: float)
+  rect(w: float, h: float)
+}
+
+fn area(s: Shape) -> float {
+  match (s) {
+    .circle(r) => 3.14159 * r * r
+    .rect(w, h) => w * h
+  }
+}
+
+fn parse_age(s: str) -> int! {
+  if (s == "") {
+    return err("empty age")
+  }
+  len(s) * 10
+}
+
+fn first[T](l: [T]) -> T? {
+  if (len(l) == 0) {
+    return none
+  }
+  l[0]
+}
+
+fn main() -> void! {
+  names = ["ada", "linus", "grace"]
+  names.push("ken")
+  ages: {str: int} = {}
+  for (i, n in names) {
+    ages[n] = 30 + i
+  }
+  for (n in names) {
+    match (ages[n]) {
+      none => io.print("{n}: ?")
+      age => io.print("{n}: {age}")
+    }
+  }
+  io.print(string.join(names, ", "))
+  p = Point{x: 3.0, y: 4.0}
+  io.print("norm {p.norm()}")
+  io.print("area {area(Shape.rect(2.0, 3.0))}")
+  io.print("first {first(names).or("none")}")
+  a = try parse_age("abc")
+  io.print("age {a}")
+  b = try parse_age("")
+  io.print("never printed {b}")
+}
+```
+
+Le programme affiche :
+
+```text
+ada: 30
+linus: 31
+grace: 32
+ken: 33
+ada, linus, grace, ken
+norm 25.0
+area 6.0
+first ada
+age 30
+error: empty age
+```
+
+La dernière ligne part sur la sortie d'erreur et le programme se termine avec le code 1. Reprenons morceau par morceau.
+
+### Variables et types
+
+La première affectation déclare une variable et fixe son type : `names` est une `[str]`, une liste de chaînes. `let` déclare une valeur qui ne changera plus. On n'écrit un type que lorsque le compilateur ne peut pas le deviner, comme pour la map vide `ages: {str: int} = {}`.
+
+`int` est un entier de 64 bits, `float` un double, `str` une chaîne UTF-8 immuable. `[T]` est une liste, `{K: V}` une map, `T?` un optionnel et `T!` un résultat dont l'erreur est une chaîne. Aucune conversion n'est implicite : on écrit `float(n)` ou `int(x)`. Seule exception, un `T` est accepté là où un `T?` est attendu.
+
+Une instruction se termine en fin de ligne. Une ligne qui finit par un opérateur ou une virgule, ou qui laisse une parenthèse ou un crochet ouvert, continue sur la suivante.
+
+### Arithmétique vérifiée
+
+Un débordement, une division par zéro, un index hors limites ou un `int(x)` sur un flottant trop grand arrêtent le programme avec le fichier et la ligne :
+
+```text
+script.tz:12: panic: integer overflow
+```
+
+Les opérateurs `+%`, `-%` et `*%` donnent le comportement modulo quand c'est ce que vous voulez.
+
+### Structs, méthodes et enums
+
+Une `struct` est une valeur : l'affecter la copie. Une méthode se déclare `fn Point.norm(self)` et s'appelle `p.norm()`. Les variantes d'un `enum` peuvent porter des champs, et `match` doit couvrir tous les cas (`_ =>` pour le reste).
+
+### Erreurs
+
+`parse_age` renvoie `int!` : soit un entier, soit `err("message")`. `try parse_age(...)` renvoie l'erreur à l'appelant. Ici l'appelant est `main`, déclaré `-> void!` ; il affiche donc `error: empty age` et le programme sort avec le code 1. Pour traiter l'erreur sur place, utilisez `match (r) { ok(v) => ... err(e) => ... }`.
+
+### Optionnels
+
+`ages[n]` sur une map renvoie un `int?`. Dans le `match`, `none` traite l'absence et le motif `age` lie la valeur présente. `.or(defaut)` donne une valeur de repli, comme dans `first(names).or("none")`.
+
+### Génériques
+
+`fn first[T](l: [T]) -> T?` est compilée une fois par type d'élément utilisé. Il n'y a pas de résolution à l'exécution.
+
+## Un script exécutable
+
+Sous Unix, une première ligne `#!/usr/bin/env taz` permet de lancer le fichier directement :
+
+```taz
+#!/usr/bin/env taz
+@imp "tz/io"
+@imp "tz/os"
+
+fn main() {
+  io.print("arguments : {len(os.args())}")
+}
+```
+
+```sh
+chmod +x args.tz
+./args.tz un deux
+```
+
+## Un binaire natif
+
+```sh
+taz build tour.tz -o tour
+./tour
+```
+
+`taz build` compile en `-O2` et produit un binaire autonome de quelques dizaines de kilo-octets. Pour voir le C généré :
+
+```sh
+taz emit tour.tz -o out/
+cc -std=c99 out/*.c -lm -o tour
+```
+
+`out/` contient un `<module>.tz.c` et un `<module>.tz.h` par module Taz, plus les fichiers du runtime. Seul le code atteignable depuis `main` est émis, et la même entrée produit toujours les mêmes octets.
+
+## Et ensuite
+
+<Cards>
+  <Card title="Variables et types" href="/fr/docs/guide/variables" />
+  <Card title="Erreurs" href="/fr/docs/guide/errors" />
+  <Card title="tz/cli" href="/fr/docs/modules/cli" description="Options, sous-commandes et aide générée." />
+  <Card title="Commandes taz" href="/fr/docs/tooling/cli" />
+</Cards>

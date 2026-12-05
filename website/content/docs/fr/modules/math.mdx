@@ -1,0 +1,174 @@
+---
+title: tz/math
+description: Constantes, fonctions flottantes de C, min et max génériques, arithmétique entière qui signale les débordements.
+---
+
+`tz/math` fournit les constantes et fonctions habituelles, et des opérations entières qui renvoient `none` en cas de débordement au lieu d'arrêter le programme.
+
+```taz
+@imp "tz/math"
+```
+
+Taz ne convertit jamais tout seul entre `int` et `float`. Les fonctions flottantes attendent des `float` : écrivez `math.sqrt(float(n))`, pas `math.sqrt(n)`.
+
+## Constantes
+
+### pi, e, maxint et minint
+
+```taz
+pub let pi = 3.141592653589793
+pub let e = 2.718281828459045
+pub let maxint = 9223372036854775807
+pub let minint = -9223372036854775807 - 1
+```
+
+`pi` et `e` sont des flottants. `maxint` et `minint` sont les bornes d'un `int` (entier signé 64 bits).
+
+```taz
+aire = math.pi * r * r
+```
+
+## Fonctions flottantes
+
+### sqrt et pow
+
+```taz
+pub extern fn sqrt(x: float) -> float
+pub extern fn pow(x: float, y: float) -> float
+```
+
+Racine carrée, et `x` élevé à la puissance `y`.
+
+```taz
+math.sqrt(2.0)          // 1.4142135623730951
+math.pow(2.0, 10.0)     // 1024.0
+```
+
+### floor, ceil, round, trunc et fabs
+
+```taz
+pub extern fn floor(x: float) -> float
+pub extern fn ceil(x: float) -> float
+pub extern fn round(x: float) -> float
+pub extern fn trunc(x: float) -> float
+pub extern fn fabs(x: float) -> float
+```
+
+Arrondi vers le bas, vers le haut, au plus proche (les demis s'éloignent de zéro : `round(2.5)` vaut `3.0`), vers zéro, et valeur absolue. Le résultat reste un `float` ; passez par `int(...)` pour obtenir un entier.
+
+```taz
+pages = int(math.ceil(float(total) / 20.0))
+```
+
+### sin, cos, tan, asin, acos, atan et atan2
+
+```taz
+pub extern fn sin(x: float) -> float
+pub extern fn cos(x: float) -> float
+pub extern fn tan(x: float) -> float
+pub extern fn asin(x: float) -> float
+pub extern fn acos(x: float) -> float
+pub extern fn atan(x: float) -> float
+pub extern fn atan2(y: float, x: float) -> float
+```
+
+Trigonométrie en radians, tirée de `<math.h>`. `atan2(y, x)` donne l'angle du point `(x, y)`.
+
+```taz
+angle = math.atan2(1.0, 1.0)    // pi / 4
+```
+
+### exp, log, log2 et log10
+
+```taz
+pub extern fn exp(x: float) -> float
+pub extern fn log(x: float) -> float
+pub extern fn log2(x: float) -> float
+pub extern fn log10(x: float) -> float
+```
+
+Exponentielle, logarithme népérien, logarithmes en base 2 et en base 10.
+
+```taz
+chiffres = int(math.log10(float(n))) + 1
+```
+
+### hypot
+
+```taz
+pub extern fn hypot(x: float, y: float) -> float
+```
+
+Longueur du vecteur `(x, y)`, sans débordement sur les carrés intermédiaires.
+
+```taz
+math.hypot(3.0, 4.0)    // 5.0
+```
+
+### inf, nan, isinf et isnan
+
+```taz
+pub extern fn inf() -> float
+pub extern fn nan() -> float
+pub fn isinf(x: float) -> bool
+pub fn isnan(x: float) -> bool
+```
+
+L'infini positif, une valeur NaN, et les tests correspondants. La division flottante par zéro suit IEEE 754 et donne un infini ou un NaN, sans panique.
+
+```taz
+meilleur = math.inf()
+for (d in distances) {
+  meilleur = math.min(meilleur, d)
+}
+```
+
+## Entiers
+
+### abs
+
+```taz
+pub fn abs(x: int) -> int
+```
+
+Valeur absolue d'un `int`. Panique sur `minint`, dont la valeur absolue ne tient pas dans un `int`.
+
+```taz
+math.abs(-5)    // 5
+```
+
+### checkadd, checksub, checkmul et checkdiv
+
+```taz
+pub fn checkadd(a: int, b: int) -> int?
+pub fn checksub(a: int, b: int) -> int?
+pub fn checkmul(a: int, b: int) -> int?
+pub fn checkdiv(a: int, b: int) -> int?
+```
+
+Les quatre opérations, qui renvoient `none` en cas de débordement (et de division par zéro pour `checkdiv`) au lieu de la panique que déclenchent `+`, `-`, `*` et `/`.
+
+```taz
+match (math.checkmul(taille, nombre)) {
+  none => io.eprint("trop grand")
+  total => io.print("{total} octets")
+}
+```
+
+## Fonctions génériques
+
+### min, max et clamp
+
+```taz
+pub fn min[T](a: T, b: T) -> T
+pub fn max[T](a: T, b: T) -> T
+pub fn clamp[T](x: T, lo: T, hi: T) -> T
+```
+
+Le plus petit et le plus grand de deux valeurs, et `x` ramené entre `lo` et `hi`. Elles acceptent tout type ordonné (`int`, `float`, `str`) ; les arguments doivent être du même type.
+
+```taz
+math.min(3, 7)              // 3
+math.max(2.5, 1.0)          // 2.5
+math.clamp(120, 0, 100)     // 100
+```

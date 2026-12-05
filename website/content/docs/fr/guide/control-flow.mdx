@@ -1,0 +1,176 @@
+---
+title: Structures de contrôle
+description: if, while, for, match, intervalles et parcours d'une énumération.
+---
+
+La condition d'un `if`, d'un `while` ou d'un `for`, comme le sujet d'un `match`, s'écrit toujours entre parenthèses, et les corps toujours entre accolades.
+
+## if et else
+
+```taz
+if (total > 100) {
+  io.print("gros total")
+} else if (total > 10) {
+  io.print("total moyen")
+} else {
+  io.print("petit total")
+}
+```
+
+`if` est aussi une expression : chaque branche vaut sa dernière expression.
+
+```taz
+parite = if (n % 2 == 0) { "pair" } else { "impair" }
+```
+
+La condition doit être un `bool`. Un entier n'est jamais converti en booléen : `if (compte)` ne compile pas, écrivez `if (compte != 0)`.
+
+## while
+
+```taz
+i = 0
+while (i < 10) {
+  i += 1
+}
+```
+
+`break` sort de la boucle la plus proche, `continue` passe directement au tour suivant :
+
+```taz
+i = 0
+while (true) {
+  i += 1
+  if (i % 2 == 0) {
+    continue
+  }
+  if (i > 7) {
+    break
+  }
+  io.print("impair {i}")
+}
+```
+
+## for
+
+`for (x in ...)` parcourt un intervalle, une liste ou une map.
+
+```taz
+for (i in 1...3) {          // 1, 2, 3
+  io.print("{i}")
+}
+for (i in 0..<len(noms)) {  // de 0 à len - 1
+  io.print(noms[i])
+}
+for (nom in noms) {
+  io.print(nom)
+}
+for (i, nom in noms) {      // indice et élément
+  io.print("{i} : {nom}")
+}
+```
+
+Sur une map, une variable donne les clés, deux variables donnent les clés et les valeurs. L'ordre est celui d'insertion :
+
+```taz
+ages = {"ada": 36, "linus": 29}
+for (k in ages) {
+  io.print(k)
+}
+for (k, v in ages) {
+  io.print("{k}={v}")
+}
+```
+
+On ne parcourt pas une chaîne directement. Passez par ses octets avec `for (i in 0..<len(s))`, ou par ses caractères avec `string.chars(s)` de [tz/string](/fr/docs/modules/string).
+
+## Intervalles
+
+`a...b` est fermé et contient `b` ; `a..<b` est semi-ouvert et s'arrête avant `b`. Un intervalle dont le début dépasse la fin est vide : `for (i in 10...1)` ne fait rien. Les intervalles sont des valeurs de type `range`, voir [Variables et types](/fr/docs/guide/variables#les-intervalles-sont-des-valeurs).
+
+## Parcourir une énumération
+
+Pour une énumération dont les variantes ne portent pas de données, `for (t in FileType)` passe en revue les variantes dans l'ordre de leur déclaration :
+
+```taz
+@imp "tz/io"
+
+enum FileType {
+  text
+  image
+  video
+}
+
+fn main() {
+  for (t in FileType) {
+    io.print(str(t))
+  }
+}
+```
+
+```text
+text
+image
+video
+```
+
+`for (i, t in FileType)` fournit en plus l'indice de chaque variante, à partir de 0 :
+
+```taz
+for (i, t in FileType) {
+  io.print("{i} {t}")      // 0 text, 1 image, 2 video
+}
+```
+
+`str(t)`, `"{t}"` et `print(t)` donnent le nom de la variante. Le parcours comme la conversion en texte supposent qu'aucune variante n'ait de champs ; sinon le compilateur s'arrête sur `cannot iterate over enum 'Shape'`.
+
+## match
+
+`match` confronte une valeur à des motifs, un bras par ligne, et exécute le premier qui convient. Un bras s'écrit `motif => expression` ou `motif => { bloc }`.
+
+```taz
+fn categorie(n: int) -> str {
+  match (n) {
+    0 => "zéro"
+    1...9 => "petit"
+    10 | 20 | 30 => "rond"
+    _ => "autre"
+  }
+}
+```
+
+Les motifs possibles :
+
+| Motif | Correspond à |
+|---|---|
+| `42`, `"add"`, `true`, `-1.5` | un littéral |
+| `1...9`, `0..<10` | un nombre dans l'intervalle |
+| `a \| b` | l'un ou l'autre motif (les alternatives ne lient aucun nom) |
+| `_` | n'importe quoi |
+| `nom` | n'importe quoi, lié au nom `nom` (sur un optionnel : la valeur présente) |
+| `.circle(r)`, `Shape.circle(r)` | une variante d'énumération, dont les champs sont liés |
+| `ok(v)`, `err(e)` | les deux cas d'un résultat |
+| `none`, `some(v)` | les deux cas d'un optionnel |
+
+`match` est une expression : si chaque bras produit une valeur, le `match` prend cette valeur. Un bras avec un bloc peut enchaîner plusieurs instructions :
+
+```taz
+match (cmd) {
+  "add" | "new" => {
+    io.print("ajout")
+    compte += 1
+  }
+  "list" => afficher(elements)
+  _ => io.eprint("commande inconnue : {cmd}")
+}
+```
+
+Un `match` doit couvrir tous les cas. Sur une énumération, citez chaque variante ou ajoutez `_ =>`. Sur des types ouverts comme `int` ou `str`, le compilateur exige un bras `_ =>` :
+
+```text
+script.tz:9:3: error: match is not exhaustive
+      match (n) {
+      ^~~~~
+hint: add a '_ =>' arm for the remaining values
+```
+
+Le filtrage des énumérations est détaillé dans [Structures et énumérations](/fr/docs/guide/structs-enums), celui des résultats dans [Erreurs](/fr/docs/guide/errors) et celui des optionnels dans [Optionnels](/fr/docs/guide/optionals).

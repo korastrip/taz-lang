@@ -1,0 +1,37 @@
+---
+title: Modules standard
+description: Les treize modules livrés avec taz et ce que contient chacun.
+---
+
+La bibliothèque standard est intégrée au binaire `taz`. Importez un module avec `@imp "tz/<nom>"` et utilisez ses membres avec le préfixe `<nom>.` :
+
+```taz
+@imp "tz/io"
+@imp "tz/string"
+
+fn main() {
+  io.print(string.upper("bonjour"))
+}
+```
+
+Toutes les opérations qui peuvent échouer renvoient `T!`, avec un message d'erreur en `str` : elles s'utilisent avec `try` ou `match (r) { ok(v) => ... err(e) => ... }`. Aucune fonction ne modifie les chaînes qu'on lui passe.
+
+La partie Taz de chaque module se trouve dans `lib/tz/<nom>.tz` du dépôt. La partie C, quand le module doit parler au système, est dans `runtime/tz_<nom>.c`.
+
+| Module | Contenu |
+|---|---|
+| [tz/io](/fr/docs/modules/io) | sortie standard et d'erreur, `printf`, lecture de l'entrée |
+| [tz/fs](/fr/docs/modules/fs) | lire et écrire des fichiers, lister des dossiers, manipuler des chemins |
+| [tz/string](/fr/docs/modules/string) | recherche, découpage, remplacement, casse, UTF-8, `format`, conversions en nombre |
+| [tz/math](/fr/docs/modules/math) | constantes, fonctions de `<math.h>`, `min`/`max`/`clamp` génériques, arithmétique vérifiée |
+| [tz/os](/fr/docs/modules/os) | arguments, variables d'environnement, code de sortie, Ctrl-C, lancement de processus |
+| [tz/time](/fr/docs/modules/time) | horloge monotone, pause, date et heure, formatage |
+| [tz/json](/fr/docs/modules/json) | analyse, construction et écriture de JSON |
+| [tz/http](/fr/docs/modules/http) | requêtes HTTP et HTTPS via libcurl |
+| [tz/sqlite](/fr/docs/modules/sqlite) | base SQLite, requêtes paramétrées |
+| [tz/chaos](/fr/docs/modules/chaos) | nombres aléatoires, tirage, mélange, injection de fautes pour les tests |
+| [tz/color](/fr/docs/modules/color) | couleurs et styles de texte dans le terminal |
+| [tz/term](/fr/docs/modules/term) | questions, menus, tableaux, barres de progression, lecture touche par touche |
+| [tz/cli](/fr/docs/modules/cli) | options, arguments, sous-commandes, aide générée, complétion du shell |
+
+`tz/http` lie le programme à libcurl et `tz/sqlite` à SQLite ; taz ajoute l'option de lien tout seul quand vous importez le module. Les autres modules n'ont besoin que de la bibliothèque C.

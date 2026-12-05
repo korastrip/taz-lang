@@ -1,0 +1,141 @@
+---
+title: Structures, énumérations et méthodes
+description: Des enregistrements avec struct, des unions étiquetées avec enum, et des méthodes sur les deux.
+---
+
+## Structures
+
+Une structure regroupe des champs nommés, un par ligne :
+
+```taz
+struct Point {
+  x: float
+  y: float
+}
+```
+
+Un littéral nomme chaque champ. On lit et on écrit les champs avec un point :
+
+```taz
+p = Point{x: 3.0, y: 4.0}
+p.x = 5.0
+io.print("{p.x}, {p.y}")
+```
+
+Un littéral peut s'étaler sur plusieurs lignes, avec des virgules entre les champs :
+
+```taz
+utilisateur = User{
+  name: "ada",
+  age: 36,
+}
+```
+
+### Les structures sont des valeurs
+
+Affecter une structure, la passer à une fonction ou la ranger dans une liste en fait une copie :
+
+```taz
+a = Point{x: 3.0, y: 4.0}
+b = a
+b.x = 10.0
+io.print("{a.x} {b.x}")   // 3.0 10.0
+```
+
+Un champ qui contient une liste ou une map désigne toujours la même liste après la copie, car listes et maps sont partagées (voir [Mémoire](/fr/docs/guide/memory)). Certains types de la bibliothèque standard s'en servent exprès : `term.Progress` garde son état dans une liste, si bien que toutes les copies d'une barre de progression font avancer la même barre.
+
+## Méthodes
+
+Une méthode est une fonction déclarée sous la forme `fn Type.nom(self, ...)` et appelée avec un point :
+
+```taz
+@imp "tz/math"
+
+fn Point.norm(self) -> float {
+  math.sqrt(self.x * self.x + self.y * self.y)
+}
+
+fn Point.moved(self, dx: float) -> Point {
+  Point{x: self.x + dx, y: self.y}
+}
+
+fn main() {
+  p = Point{x: 3.0, y: 4.0}
+  print("{p.norm()}")          // 5.0
+  print("{p.moved(1.0).x}")    // 4.0
+}
+```
+
+`self` reçoit une copie de la valeur et reste immuable, comme tout paramètre. Une méthode censée changer une structure en renvoie donc une nouvelle, comme `moved` ci-dessus. Pour un état partagé et modifiable, placez-le dans un champ de type liste ou map.
+
+## Énumérations
+
+Une énumération liste ses variantes, une par ligne. Une variante peut porter des champs :
+
+```taz
+enum Shape {
+  circle(r: float)
+  rect(w: float, h: float)
+  empty
+}
+```
+
+On construit une valeur avec `Type.variante(...)`, ou `Type.variante` pour une variante sans champ :
+
+```taz
+formes = [Shape.circle(1.0), Shape.rect(2.0, 3.0), Shape.empty]
+```
+
+Les variantes sans champ se comparent avec `==` :
+
+```taz
+if (c == Color.red) {
+  io.print("rouge")
+}
+```
+
+Quand aucune variante d'une énumération n'a de champs, `str(c)`, `"{c}"`, `print(c)` et `%s` donnent le nom de la variante (`red`). Une énumération à champs se met en forme avec un `match`.
+
+### Filtrer une énumération
+
+`match` reconnaît la variante et lie ses champs. Quand le type du sujet est connu, `.circle(r)` suffit à la place de `Shape.circle(r)` :
+
+```taz
+fn aire(s: Shape) -> float {
+  match (s) {
+    .circle(r) => 3.14159 * r * r
+    .rect(w, h) => w * h
+    .empty => 0.0
+  }
+}
+```
+
+Les sous-motifs peuvent être des littéraux ou `_` : `.rect(w, 2.0)` ne retient que les rectangles de hauteur 2.0, `Shape.rect(_, _)` ignore les deux champs.
+
+Un `match` doit traiter toutes les variantes. S'il en manque une et qu'aucun bras `_ =>` n'est là, le programme ne compile pas. Ajouter une variante à une énumération vous signale donc chaque `match` à mettre à jour.
+
+### Méthodes sur les énumérations
+
+Les énumérations reçoivent des méthodes comme les structures :
+
+```taz
+fn Shape.name(self) -> str {
+  match (self) {
+    .circle(_) => "cercle"
+    .rect(_, _) => "rectangle"
+    .empty => "vide"
+  }
+}
+```
+
+### Parcourir les variantes
+
+Si aucune variante n'a de champs, `for (t in FileType)` parcourt les variantes dans l'ordre de déclaration, et `for (i, t in FileType)` y ajoute l'indice. Voir [Structures de contrôle](/fr/docs/guide/control-flow#parcourir-une-énumération).
+
+## Types venant d'autres modules
+
+Une `pub struct` ou une `pub enum` déclarée dans un autre module s'utilise avec le préfixe du module : `json.Json`, `os.Output`, `geo.Point{x: 5, y: 5}`, `geo.Dir.north`. Voir [Projets et modules](/fr/docs/guide/modules).
+
+## Types génériques
+
+`struct Box[T]` et `enum Tree[T]` acceptent des paramètres de type. Voir [Fonctions et génériques](/fr/docs/guide/functions#structures-et-énumérations-génériques).

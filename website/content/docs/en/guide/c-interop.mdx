@@ -1,0 +1,177 @@
+---
+title: Calling C
+description: Declaring C functions with @impc, linking libraries with taz.toml, generating declarations with taz bind, and reading the generated C.
+---
+
+Taz compiles to C, so calling a C library costs nothing: a declared C function is called directly from the generated code, without a wrapper or a conversion layer.
+
+## Declaring C functions with @impc
+
+An `@impc` block names a header and declares what you use from it:
+
+```taz
+@imp "tz/io"
+@impc "zlib.h" {
+  fn zlibVersion() -> str
+  fn crc32(crc: c_ulong, buf: str, len: c_uint) -> c_ulong
+}
+
+fn main() {
+  io.print(zlibVersion())
+  data = "hello"
+  io.print("crc32 {crc32(0, data, len(data))}")
+}
+```
+
+The block becomes an `#include "zlib.h"` in the generated C. It can declare three kinds of things:
+
+| Declaration | Meaning |
+|---|---|
+| `fn name(p: T, ...) -> R` | a C function (no body) |
+| `type name` | an opaque C type, used through `ptr[name]` |
+| `let NAME: c_int` | a constant or macro with a numeric value |
+
+```taz
+@impc "limits.h" {
+  let INT_MAX: c_int
+}
+```
+
+These declarations are public members of the module that declares them. Put them in a file of their own and other files can use them after `@imp "./zlib"`.
+
+## Types at the boundary
+
+C integer types are spelled with a `c_` prefix and can only appear in `@impc` declarations. In Taz code, the values are ordinary `int` and `float`:
+
+| Taz | C |
+|---|---|
+| `c_char`, `c_schar`, `c_uchar` | `char`, `signed char`, `unsigned char` |
+| `c_short`, `c_ushort`, `c_int`, `c_uint` | `short`, `unsigned short`, `int`, `unsigned int` |
+| `c_long`, `c_ulong`, `c_longlong`, `c_ulonglong` | `long`, `unsigned long`, `long long`, `unsigned long long` |
+| `c_size` | `size_t` |
+| `c_int8` ... `c_int64`, `c_uint8` ... `c_uint64` | `int8_t` ... `uint64_t` |
+| `c_float`, `c_double` | `float`, `double` |
+| `int`, `float`, `bool` | `int64_t`, `double`, `bool` |
+| `str` | `const char *` (argument) / copied string (result) |
+| `ptr[T]` | `T *` |
+
+When an `int` is passed where C expects a narrower type, Taz checks the range and panics instead of truncating:
+
+```text
+script.tz:19: panic: integer out of range for C type
+```
+
+An unsigned 64-bit result that does not fit in an `int` panics the same way.
+
+A `str` argument goes to C as its NUL-terminated `const char *`, with no copy. A `str` result is copied into a Taz string, so the C side keeps ownership of its buffer.
+
+## Raw pointers and unsafe
+
+`ptr[T]` is a raw C pointer. A call that takes or returns one must sit inside an `unsafe { }` block:
+
+```taz
+@impc "stdlib.h" {
+  fn malloc(n: c_size) -> ptr[void]
+  fn free(p: ptr[void])
+}
+
+fn main() {
+  unsafe {
+    p = malloc(16)
+    free(p)
+  }
+}
+```
+
+Outside such a block, the compiler refuses the call: `calling 'malloc' uses raw pointers and needs an unsafe block`. The usual approach is to keep the `unsafe` code in one module and expose safe functions from it.
+
+## Linking with taz.toml
+
+Libraries to link and extra paths go in a `taz.toml` next to the entry file. `taz run` and `taz build` pass them to the C compiler:
+
+```toml
+links = ["z"]                      # -lz
+includes = ["third_party/include"] # -I
+libdirs = ["third_party/lib"]      # -L
+cflags = ["-DZ_SOLO"]
+
+[windows]
+links = ["zlib"]   # replaces the value above on Windows
+```
+
+| Key | Content |
+|---|---|
+| `links` | libraries to link |
+| `includes` | header directories |
+| `libdirs` | library directories |
+| `cflags` | extra flags for the C compiler |
+
+All values are lists of strings. A key inside `[macos]`, `[linux]`, `[windows]` or `[unix]` replaces the top-level value on that platform. When linking fails and the program uses `@impc`, the error message points to `taz.toml`.
+
+## Generating declarations with taz bind
+
+Writing declarations by hand gets tedious for a large header. `taz bind` reads a header and writes the `@impc` block for you:
+
+```sh
+taz bind zlib.h -o z.tz
+```
+
+It binds function prototypes, opaque struct typedefs, enum constants, scalar typedefs and numeric `#define`s. `const char *` becomes `str`, other pointers `ptr[T]`, `double` becomes `float` and `int64_t` becomes `int`. It is a declaration reader, not a preprocessor, and it reports each item it skips on stderr:
+
+```text
+taz bind: skipped SAMPLE_NAME at sample.h:10: #define value is not a number literal
+taz bind: skipped SAMPLE_MAX at sample.h:11: function-like macro
+taz bind: note: sample_point at sample.h:18: struct fields are not bound; it is an opaque type
+taz bind: skipped sample_cb at sample.h:21: function pointer type
+taz bind: skipped sample_printf at sample.h:31: variadic function
+taz bind: skipped sample_debug at sample.h:33: global variable
+taz bind: 15 declarations bound, 6 skipped
+```
+
+Variadic functions, function pointers, global variables, struct fields and non-numeric macros are not bound. Review the generated file before using it.
+
+## Wrapping a library: tz/sqlite
+
+[tz/sqlite](/en/docs/modules/sqlite) is a complete wrapper written this way, and a good model for your own. Its pointers never reach the user: `Db` is an opaque type, the database closes when the last reference to it goes away, and SQLite error codes become `T!` results:
+
+```taz
+@imp "tz/io"
+@imp "tz/sqlite"
+
+fn main() -> void! {
+  db = try sqlite.open(":memory:")
+  try db.exec("CREATE TABLE users (name TEXT)")
+  try db.exec("INSERT INTO users VALUES ('ada')")
+  for (row in try db.query("SELECT name FROM users")) {
+    io.print(row.str("name"))
+  }
+}
+```
+
+## Look at the C
+
+`taz emit` writes the generated C and the runtime files it needs, so you can read it or build it yourself:
+
+```sh
+taz emit tour.tz -o out/
+cc -std=c99 out/*.c -lm -o tour
+```
+
+`out/` holds one `<module>.tz.c` and `<module>.tz.h` per Taz module plus the runtime. Every function starts with a `/* file.tz:line */` comment, temporaries are named `_t1`, `_t2`, and only code reachable from `main` is emitted. A function like
+
+```taz
+fn carre(x: int) {
+  x * x
+}
+```
+
+becomes
+
+```c
+/* reference.tz:3 */
+static int64_t carre(int64_t x) {
+    return tz_mul_i64(x, x, "reference.tz", 4);
+}
+```
+
+where `tz_mul_i64` is the overflow-checked multiplication. The same input always produces the same bytes, and the output compiles without warnings under `-Wall -Wextra -Wpedantic -Wconversion`.
